@@ -22,7 +22,7 @@ Bu dosya, Salı 1 Aralık saat 22:00'ye kadar yüklenecek olan 6 dakikalık 2. A
 * **Dünyanın En Büyük Açık sEMG Veri Seti:**
   * **NinaPro Benchmark (DB2):** 40 denek, 40 hareket, 2 kHz örnekleme.
   * Veri Seti Portalı: [https://ninapro.hevs.ch](https://ninapro.hevs.ch)
-  * Nature Scientific Data Makalesi: [https://doi.org/10.1038/sdata.2014.43](https://doi.org/10.1038/sdata.2014.43)
+  * Nature Scientific Data Makalesi: [https://doi.org/10.1038/sdata.2014.53](https://doi.org/10.1038/sdata.2014.53) (*"Electromyography data for non-invasive naturally-controlled robotic hand prostheses"*, Atzori et al., 2014)
 
 ---
 
