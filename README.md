@@ -123,33 +123,55 @@ To rigorously evaluate embedded efficiency and classification accuracy, both res
 ```
 nuada-bionic-hand-tinyml/
 ├── docs/
+│   ├── presentations/                      # Official project proposal & interim defense presentations
+│   │   ├── 2nd_presentation/               # 2nd Interim Presentation (Dec 2, 2026)
+│   │   │   ├── notlar.md                   # 6-minute talk notes, academic defense FAQ & benchmark tables
+│   │   │   └── photos/                     # Terminal execution captures & Kenhub muscle anatomy atlas
+│   │   ├── Nuada_Bionic_Hand_Project_Proposal_Presentation.pptx # Initial project proposal slide deck
+│   │   └── GTU_graduate_project_presentation_template.pptx      # Official university presentation template
 │   ├── protocols/                          # Data collection protocols, checklists & biomechanics
 │   │   ├── coklu_denek_veri_toplama_kilavuzu.md # Master 4-Ch EMG + IMU multi-angle acquisition manual
 │   │   ├── veri_toplama_proseduru.md            # Hardware bringup & sensor validation procedure
-│   │   └── anatomy_and_signal_acquisition.md    # Biomechanics, SENIAM protocols & anatomy map
-│   ├── hardware/                           # Schematics, BOM, modifications & datasheets
+│   │   └── anatomy_and_signal_acquisition.md    # Biomechanics, SENIAM protocols & forearm anatomy map
+│   ├── hardware/                           # Schematics, BOM, modifications & electrical datasheets
 │   │   ├── hardware_specification_and_bom.md    # Official BOM, power architecture & pinout
 │   │   ├── hardware_comparison.md               # MCU and ADC architecture trade-off analysis
 │   │   ├── satin_alma_listesi.md                # Procurement and budget breakdown
-│   │   ├── ad8232_emg_modifikasyon_rehberi.md   # (Cancelled) AD8232 Sallen-Key LPF mod guide, reference only
 │   │   ├── emg_dagitim_karti_pertinaks_plani.md # Perfboard 4-Ch EMG & power distribution hub plan
 │   │   ├── emg_hub_lehim_rehberi.pdf            # 6-page step-by-step perfboard soldering & wiring manual
+│   │   ├── ad8232_emg_modifikasyon_rehberi.md   # (Cancelled) AD8232 Sallen-Key LPF mod guide, reference only
 │   │   └── datasheets/                          # Manufacturer datasheets & bus timing calculations
-│   ├── images/                             # Schematics, board layouts & physical hardware photos
-│   ├── presentations/                      # Official project proposal & interim presentations
-│   └── articles/                           # Foundational peer-reviewed academic papers (Hudgins 1993, Fougner 2011)
-├── tubitak/                                # TÜBİTAK 2209-A grant proposal texts & application documentation
-├── firmware/                               # ESP32-S3 C++ firmware (PlatformIO)
+│   ├── articles/                           # Foundational peer-reviewed academic papers (Hudgins 1993, Fougner 2011)
+│   └── images/                             # Electrode placement maps, armband photos & forearm anatomy
 ├── tinyml/                                 # Deep TinyML, 1D-CNN/MLP, INT8 quantization & Core 1 deployment (Ziya)
-├── scripts/                                # Python multi-angle acquisition, visualizer & tools
+│   ├── train_tinyml.py                     # End-to-end training & INT8 quantization pipeline (MLP / CNN / LOSO)
+│   ├── features.py                         # Universal 19-feature vector extraction (MAV, RMS, VAR, MFD, IMU)
+│   ├── models.py                           # Deep MLP (19-feat) & 1D-CNN (time-series) Keras architectures
+│   ├── benchmark_tflite.py                 # Flash/RAM footprint profiler & inference latency analyzer
+│   ├── model_data.h                        # Quantized INT8 Deep MLP C array header for ESP32 firmware
+│   ├── model_data_cnn.h                    # Quantized INT8 1D-CNN C array header for ESP32 firmware
+│   ├── nuada_mlp_int8.tflite               # Compiled 5.19 KB INT8 MLP flatbuffer model
+│   ├── nuada_cnn_int8.tflite               # Compiled 11.24 KB INT8 1D-CNN flatbuffer model
+│   └── README.md                           # Core 1 RTOS deployment & tensor arena memory analysis
+├── firmware/                               # ESP32-S3 C++ firmware (PlatformIO)
+│   └── esp32s3_ad8232_test/                # Continuous ADC driver & real-time sensor verification project
 ├── Simulation/                             # Three.js + TypeScript 3D virtual bionic hand digital-twin
-├── data/                                   # Local dataset records (raw 100 Hz CSVs)
+│   └── virtual-bionic-hand/                # Interactive WebGL simulation & Core 0 UDP telemetry listener
+├── scripts/                                # Python utilities, data visualizers & live recorders
+│   ├── record_live_emg.py                  # Synchronized 4x sEMG + 6-Axis IMU live recorder & guided protocol
+│   ├── print_saturation_log.py             # Real-time ADC saturation and rail headroom monitor
+│   └── build_proposal_presentation.py      # Automated presentation slide generation script
+├── data/                                   # sEMG & IMU dataset storage
+│   ├── s01/, deneme/                       # Local recorded sessions (100 Hz multi-angle CSVs)
+│   └── public_emg/                         # UCI EMG for Gestures benchmark dataset (36 subjects, gitignored)
+├── tubitak/                                # TÜBİTAK 2209-A research grant project documentation
 └── README.md                               # Primary project portal and documentation
 ```
 
 ---
 
 ## 📚 Technical Documentation Links
+* [2nd Interim Presentation Technical Notes & Academic FAQ](docs/presentations/2nd_presentation/notlar.md)
 * [Nuri Ziya Kırtepe - Deep TinyML & Hard Real-Time OS Guide](tinyml/README.md)
 * [Multi-Subject Multi-Angle Data Collection Guide (Master Protocol)](docs/protocols/coklu_denek_veri_toplama_kilavuzu.md)
 * [Final Hardware Specification, BOM & Wiring Architecture](docs/hardware/hardware_specification_and_bom.md)
