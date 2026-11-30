@@ -466,6 +466,56 @@ def export_emlearn_header(pipe: Pipeline, path: str, c_name: str):
 # 5. ANA HAT
 # ==============================================================================
 
+def _run_fold(split_name, tr, te, X, y, subjects, models, args, detailed):
+    """Tek bir train/test ayrımında tüm modelleri eğitir. Paralel çalışabilmesi için çıktıyı
+    doğrudan basmak yerine satır listesi olarak döndürür."""
+    from sklearn.base import clone
+    log = [f"\n----- {split_name} | train={len(tr)} test={len(te)} -----"]
+    X_tr, y_tr, X_te, y_te = X[tr], y[tr], X[te], y[te]
+    if args.add_noise:
+        # Gürültü ham öznitelik ölçeğinde: her sütunun std'sine oranla eklenir
+        X_tr = X_tr + np.random.default_rng(42).normal(0, 1, X_tr.shape).astype(np.float32) \
+            * (args.noise_level * (X_tr.std(axis=0) + 1e-9))
+
+    res: Dict[str, Dict[str, Any]] = {}
+    for mname, (pipe, grid) in models.items():
+        model = clone(pipe)
+        t0 = time.time()
+        if args.tune:
+            groups = subjects[tr]
+            if len(set(groups)) >= 3:
+                cv = GroupKFold(n_splits=min(5, len(set(groups))))
+                search = GridSearchCV(model, grid, cv=cv, scoring="f1_macro", n_jobs=-1)
+                search.fit(X_tr, y_tr, groups=groups)
+            else:
+                cv = StratifiedKFold(n_splits=args.cv_folds, shuffle=True, random_state=42)
+                search = GridSearchCV(model, grid, cv=cv, scoring="f1_macro", n_jobs=-1)
+                search.fit(X_tr, y_tr)
+            model = search.best_estimator_
+            log.append(f"  [{mname.upper()}] En iyi parametreler: {search.best_params_} "
+                       f"(CV macro F1: {search.best_score_:.3f})")
+        else:
+            model.fit(X_tr, y_tr)
+        fit_s = time.time() - t0
+
+        y_pred = model.predict(X_te)
+        acc = accuracy_score(y_te, y_pred)
+        f1 = f1_score(y_te, y_pred, average="macro")
+        res[mname] = {"acc": acc, "f1": f1, "model": model,
+                      "y_true": y_te.tolist(), "y_pred": y_pred.tolist()}
+        log.append(f"  [{mname.upper():<3}] Accuracy: %{acc * 100:5.2f} | Macro F1: {f1:.3f} | "
+                   f"Eğitim: {fit_s:.1f} s")
+
+        if detailed:
+            labels = sorted(set(y_te.tolist()) | set(y_pred.tolist()))
+            log.append(classification_report(y_te, y_pred, labels=labels,
+                                             target_names=[CLASS_NAMES[l] for l in labels],
+                                             zero_division=0))
+            log.append("  Confusion Matrix (satır: gerçek, sütun: tahmin):")
+            log.append(str(confusion_matrix(y_te, y_pred, labels=labels)))
+    return log, res
+
+
 def run(args):
     print("=" * 70)
     print("  NUADA KLASİK ML HATTI: SVM / Random Forest / Shallow MLP")
@@ -496,53 +546,41 @@ def run(args):
     models = build_models(args.models, args)
     splits = make_splits(y, subjects, args)
     results: Dict[str, Dict[str, List[float]]] = {m: {"acc": [], "f1": []} for m in models}
+    pooled: Dict[str, Tuple[List[int], List[int]]] = {m: ([], []) for m in models}
     last_fitted: Dict[str, Pipeline] = {}
 
-    for split_name, tr, te in splits:
-        X_tr, y_tr, X_te, y_te = X[tr], y[tr], X[te], y[te]
-        if args.add_noise:
-            # Gürültü z-score uzayında değil ham öznitelik ölçeğinde: her sütunun std'sine oranla eklenir
-            X_tr = X_tr + np.random.default_rng(42).normal(0, 1, X_tr.shape).astype(np.float32) \
-                * (args.noise_level * (X_tr.std(axis=0) + 1e-9))
-        print(f"\n----- {split_name} | train={len(tr)} test={len(te)} -----")
+    # LOSO fold'ları birbirinden bağımsızdır; SVC tek çekirdek kullandığı için fold'ları
+    # paralel çalıştırmak (joblib) toplam süreyi çekirdek sayısı oranında kısaltır.
+    detailed = len(splits) == 1 or args.verbose
+    n_jobs = 1 if len(splits) == 1 else args.n_jobs
+    if n_jobs != 1:
+        from joblib import Parallel, delayed
+        print(f"\n[PARALEL] {len(splits)} fold, n_jobs={n_jobs} ile paralel çalıştırılıyor...")
+        t0 = time.time()
+        fold_out = Parallel(n_jobs=n_jobs, verbose=0)(
+            delayed(_run_fold)(name, tr, te, X, y, subjects, models, args, detailed)
+            for name, tr, te in splits)
+        print(f"[PARALEL] Tamamlandı: {time.time() - t0:.1f} s")
+    else:
+        fold_out = [_run_fold(name, tr, te, X, y, subjects, models, args, detailed)
+                    for name, tr, te in splits]
 
-        for mname, (pipe, grid) in models.items():
-            from sklearn.base import clone
-            model = clone(pipe)
-            t0 = time.time()
-            if args.tune:
-                groups = subjects[tr]
-                if len(set(groups)) >= 3:
-                    cv = GroupKFold(n_splits=min(5, len(set(groups))))
-                    search = GridSearchCV(model, grid, cv=cv, scoring="f1_macro", n_jobs=-1)
-                    search.fit(X_tr, y_tr, groups=groups)
-                else:
-                    cv = StratifiedKFold(n_splits=args.cv_folds, shuffle=True, random_state=42)
-                    search = GridSearchCV(model, grid, cv=cv, scoring="f1_macro", n_jobs=-1)
-                    search.fit(X_tr, y_tr)
-                model = search.best_estimator_
-                print(f"  [{mname.upper()}] En iyi parametreler: {search.best_params_} "
-                      f"(CV macro F1: {search.best_score_:.3f})")
-            else:
-                model.fit(X_tr, y_tr)
-            fit_s = time.time() - t0
+    for log_lines, fold_res in fold_out:
+        print("\n".join(log_lines))
+        for mname, r in fold_res.items():
+            results[mname]["acc"].append(r["acc"])
+            results[mname]["f1"].append(r["f1"])
+            pooled[mname][0].extend(r["y_true"])
+            pooled[mname][1].extend(r["y_pred"])
+            last_fitted[mname] = r["model"]
 
-            y_pred = model.predict(X_te)
-            acc = accuracy_score(y_te, y_pred)
-            f1 = f1_score(y_te, y_pred, average="macro")
-            results[mname]["acc"].append(acc)
-            results[mname]["f1"].append(f1)
-            last_fitted[mname] = model
-            print(f"  [{mname.upper():<3}] Accuracy: %{acc * 100:5.2f} | Macro F1: {f1:.3f} | "
-                  f"Eğitim: {fit_s:.1f} s")
-
-            if len(splits) == 1 or args.verbose:
-                labels = sorted(set(y_te.tolist()) | set(y_pred.tolist()))
-                print(classification_report(y_te, y_pred, labels=labels,
-                                            target_names=[CLASS_NAMES[l] for l in labels],
-                                            zero_division=0))
-                print("  Confusion Matrix (satır: gerçek, sütun: tahmin):")
-                print(confusion_matrix(y_te, y_pred, labels=labels))
+    if len(splits) > 1:
+        for mname, (yt, yp) in pooled.items():
+            print(f"\n[{mname.upper()}] Tüm fold'ların birleşik raporu ({len(yt)} test penceresi):")
+            print(classification_report(yt, yp, labels=list(range(5)), target_names=CLASS_NAMES,
+                                        zero_division=0))
+            print("  Birleşik Confusion Matrix (satır: gerçek, sütun: tahmin):")
+            print(confusion_matrix(yt, yp, labels=list(range(5))))
 
     print("\n" + "=" * 70)
     print("  ÖZET" + (f" ({len(splits)} fold ortalaması ± std)" if len(splits) > 1 else ""))
@@ -615,6 +653,8 @@ def parse_args(argv=None):
     p.add_argument("--export_c", action="store_true", help="ESP32 için C header'ları üret")
     p.add_argument("--output_dir", type=str, default="classical_out", metavar="DIR", help="Çıktı klasörü")
     p.add_argument("--verbose", action="store_true", help="LOSO'da her fold için detaylı rapor")
+    p.add_argument("--n_jobs", type=int, default=-1, metavar="N",
+                   help="LOSO fold'larını paralel çalıştıracak işlem sayısı (-1: tüm çekirdekler)")
     return p.parse_args(argv)
 
 
