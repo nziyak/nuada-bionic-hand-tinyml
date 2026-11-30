@@ -139,6 +139,7 @@ Sunumda Ziya'nın sunacağı kısımlar:
 | [train_tinyml.py](file:///home/zia/Documents/school/graduation-project/nuada/nuada-bionic-hand-tinyml/tinyml/train_tinyml.py) | Data loading, training, F1/Confusion Matrix evaluation, INT8 PTQ ve `model_data.h` C array export pipeline. |
 | [benchmark_tflite.py](file:///home/zia/Documents/school/graduation-project/nuada/nuada-bionic-hand-tinyml/tinyml/benchmark_tflite.py) | Flash footprint, tensor tipleri, quantization parameters ve Tensor Arena RAM profiler aracı. |
 | [requirements.txt](file:///home/zia/Documents/school/graduation-project/nuada/nuada-bionic-hand-tinyml/tinyml/requirements.txt) | Python virtual environment için kütüphane bağımlılıkları. |
+| [train_classical.py](train_classical.py) | **(Evrim)** Klasik ML hattı: SVM, Random Forest, shallow MLP; LOSO, GridSearch, PCA/öznitelik önemi ve ESP32 C header ihracı. Bkz. Bölüm 6. |
 
 ---
 
@@ -166,3 +167,55 @@ python3 train_tinyml.py --dataset_dir ../data/deneme/ --model_type mlp --epochs 
 ```bash
 python3 benchmark_tflite.py --model_path nuada_mlp_int8.tflite
 ```
+
+---
+
+## 6. Klasik ML Hattı (Evrim Doğa Solmaz): SVM / Random Forest / Shallow MLP
+
+[train_classical.py](train_classical.py), Ziya'nın derin modelleriyle **aynı veri yükleyiciyi ve aynı 19'lu öznitelik vektörünü** kullanır. Böylece 1D-CNN / Deep MLP ile klasik modeller adil biçimde karşılaştırılabilir. TensorFlow gerektirmez.
+
+| Özellik | Açıklama |
+|---|---|
+| Öznitelik setleri | `universal` (MAV, RMS, VAR, MFD, varsayılan) veya `hudgins` (MAV, WL, ZC, SSC). Envelope sinyalde ZC sabit 0 çıkar; betik bunu uyarı olarak basar. |
+| Modeller | RBF/Linear SVM, Random Forest, tek gizli katmanlı MLP (hepsi `StandardScaler` ile Pipeline içinde, scaler sadece eğitim setine fit edilir). |
+| Doğrulama | `random` (stratified %80/%20), `loso` (tek denek), `loso_all` (tüm denekler, ortalama ± std). `--tune` ile GridSearchCV (denek gruplu GroupKFold). |
+| Analiz | `--analyze`: PCA açıklanan varyans + RF permutation/impurity öznitelik önemi (CSV + PNG). |
+| C ihracı | `--export_c`: `nuada_svm_model.h`, `nuada_mlp_model.h` (scaler gömülü, bağımlılıksız), `nuada_rf_model.h` (emlearn, float) + `nuada_scaler.h`. Üçü de gcc ile derlenip sklearn tahminleriyle birebir eşleştiği doğrulandı. |
+
+```bash
+# Sentetik veriyle hızlı test
+python train_classical.py --mock --analyze --export_c
+
+# UCI verisi, tüm denekler LOSO + hiperparametre araması + C ihracı
+python train_classical.py --dataset_dir ../data/public_emg/ --split_strategy loso_all --tune --export_c
+
+# Hudgins seti ile karşılaştırma
+python train_classical.py --dataset_dir ../data/public_emg/ --feature_set hudgins --split_strategy loso_all
+```
+
+Çıktılar `classical_out/` klasörüne yazılır (`results.json`, `feature_importance.csv`, `pca_variance.csv`, `feature_analysis.png`, `*.h`).
+
+**ESP32 tarafında kullanım:**
+```c
+#include "nuada_svm_model.h"
+float feats[19];                      // features.py ile aynı sırada çıkarılmış ham öznitelikler
+int gesture = nuada_svm_predict(feats);
+
+#include "nuada_scaler.h"             // RF için: önce normalize et
+#include "nuada_rf_model.h"           // emlearn include klasörü derleyiciye eklenmeli
+float xs[19];
+nuada_scale_features(feats, xs);
+int gesture_rf = nuada_rf_predict(xs, 19);
+```
+
+### Google Colab'da çalıştırma
+```python
+!git clone https://github.com/nziyak/nuada-bionic-hand-tinyml.git
+%cd nuada-bionic-hand-tinyml/tinyml
+!pip install -q scikit-learn emlearn pandas matplotlib
+
+# Veri: UCI klasörünü Drive'dan bağlayın veya sol paneldeki "Files" ile yükleyin
+from google.colab import drive; drive.mount('/content/drive')
+!python train_classical.py --dataset_dir /content/drive/MyDrive/uci_emg/ --split_strategy loso_all --tune --analyze --export_c
+```
+Repo özel (private) ise `git clone` yerine klasörü zip olarak yükleyin. Üretilen `classical_out/*.h` dosyalarını Colab'ın Files panelinden indirin.
