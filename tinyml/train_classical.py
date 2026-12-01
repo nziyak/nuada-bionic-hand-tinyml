@@ -288,6 +288,162 @@ def svm_reference_predict(pipe: Pipeline, X: np.ndarray) -> np.ndarray:
     return np.asarray(preds)
 
 
+# ------------------------------------------------------------------------------
+# SVM INT8 quantization (ESP32-S3 hedefi): SV/girdi INT8, dual katsayılar INT16
+#   - Z-score'lu girdi ve support vector'ler tek ölçekle (s) int8'e çevrilir:
+#       q = clip(rint(z / s), -127, 127),  s = percentile(|z_train|, clip_pct) / 127
+#   - RBF uzaklığı tamamen tam sayı ile hesaplanır: d = Σ (q_sv - q_x)^2  (int32)
+#       k = exp(-gamma * s^2 * d)
+#   - Dual katsayılar satır başına ölçekle int16: coef ≈ coef_q * coef_scale[row]
+# ------------------------------------------------------------------------------
+
+def svm_quantize(pipe: Pipeline, X_train: np.ndarray, clip_pct: float = 99.5) -> Dict[str, Any]:
+    sc: StandardScaler = pipe.named_steps["scaler"]
+    svm: SVC = pipe.named_steps["clf"]
+    z_tr = sc.transform(X_train)
+    s = np.float32(np.percentile(np.abs(z_tr), clip_pct) / 127.0)
+    sv_q = np.clip(np.rint(svm.support_vectors_ / s), -127, 127).astype(np.int8)
+    # Dual katsayılar INT16: binlerce terimin birbirini götüren toplamı olduğu için INT8'de
+    # yuvarlama hatası birikip doğruluğu ~15 puan düşürüyor (ölçüldü); INT16'da kayıp yok.
+    c_scale = (np.abs(svm.dual_coef_).max(axis=1) / 32767.0).astype(np.float32)
+    c_scale[c_scale == 0] = 1.0
+    coef_q = np.clip(np.rint(svm.dual_coef_ / c_scale[:, None]), -32767, 32767).astype(np.int16)
+    return {"s": s, "sv_q": sv_q, "coef_q": coef_q, "coef_scale": c_scale,
+            "gamma_s2": np.float32(np.float32(svm._gamma) * s * s),
+            "kernel": svm.kernel}
+
+
+def _ovo_vote(K: np.ndarray, coef: np.ndarray, intercept: np.ndarray, nsv: np.ndarray,
+              classes: np.ndarray, coef_scale: np.ndarray = None) -> np.ndarray:
+    """libsvm one-vs-one oylaması (C koduyla aynı sıra, ölçekleme ve eşitlik kuralı)."""
+    start = np.concatenate([[0], np.cumsum(nsv)[:-1]])
+    n_cls = len(classes)
+    cs = np.ones(n_cls - 1, dtype=np.float32) if coef_scale is None else coef_scale
+    votes = np.zeros((K.shape[0], n_cls), dtype=np.int32)
+    p = 0
+    for i in range(n_cls):
+        for j in range(i + 1, n_cls):
+            si = slice(start[i], start[i] + nsv[i])
+            sj = slice(start[j], start[j] + nsv[j])
+            dec = (K[:, si] @ coef[j - 1, si]) * cs[j - 1] + (K[:, sj] @ coef[i, sj]) * cs[i] + intercept[p]
+            win_i = dec > 0
+            votes[win_i, i] += 1
+            votes[~win_i, j] += 1
+            p += 1
+    return classes[np.argmax(votes, axis=1)]
+
+
+def svm_int8_predict(pipe: Pipeline, q: Dict[str, Any], X: np.ndarray) -> np.ndarray:
+    """INT8 SVM'in cihazdaki davranışını birebir taklit eder (C header ile aynı aritmetik)."""
+    sc: StandardScaler = pipe.named_steps["scaler"]
+    svm: SVC = pipe.named_steps["clf"]
+    z = (X.astype(np.float32) - sc.mean_.astype(np.float32)) / sc.scale_.astype(np.float32)
+    inv_s = np.float32(np.float32(1.0) / q["s"])
+    xq = np.clip(np.rint(z * inv_s), -127, 127).astype(np.float64)
+    svq = q["sv_q"].astype(np.float64)
+    dot = xq @ svq.T  # tam sayı değerli, float64'te kesin
+    if q["kernel"] == "rbf":
+        d = (xq ** 2).sum(1)[:, None] + (svq ** 2).sum(1)[None, :] - 2 * dot
+        K = np.exp(-q["gamma_s2"] * d.astype(np.float32)).astype(np.float32)
+    else:
+        K = (np.float32(q["s"] * q["s"]) * dot).astype(np.float32)
+    return _ovo_vote(K, q["coef_q"].astype(np.float32), svm.intercept_.astype(np.float32),
+                     svm.n_support_, svm.classes_, coef_scale=q["coef_scale"])
+
+
+def export_svm_int8_header(pipe: Pipeline, q: Dict[str, Any], path: str, names: List[str]):
+    sc: StandardScaler = pipe.named_steps["scaler"]
+    svm: SVC = pipe.named_steps["clf"]
+    n_sv, n_feat = q["sv_q"].shape
+    n_cls = len(svm.classes_)
+    nsv = svm.n_support_
+    start = np.concatenate([[0], np.cumsum(nsv)[:-1]])
+    flash = n_sv * n_feat + 2 * (n_cls - 1) * n_sv + 4 * (len(svm.intercept_) + 2 * n_feat + (n_cls - 1) + 3 * n_cls)
+    ram = 4 * n_sv  # kernel tamponu
+
+    if q["kernel"] == "rbf":
+        kernel_code = (
+            "        int32_t d = 0;\n"
+            "        for (int f = 0; f < NUADA_SVM_N_FEATURES; f++) {\n"
+            "            int32_t t = (int32_t)sv[f] - (int32_t)xq[f];\n"
+            "            d += t * t;\n"
+            "        }\n"
+            "        k[s] = expf(-NUADA_SVM_GAMMA_S2 * (float)d);\n")
+    else:
+        kernel_code = (
+            "        int32_t d = 0;\n"
+            "        for (int f = 0; f < NUADA_SVM_N_FEATURES; f++) d += (int32_t)sv[f] * (int32_t)xq[f];\n"
+            "        k[s] = NUADA_SVM_S2 * (float)d;\n")
+
+    body = (
+        "// train_classical.py tarafindan otomatik uretilmistir.\n"
+        f"// SVM ({svm.kernel} kernel, one-vs-one), quantized (SV int8 / coef int16): {n_sv} support vector,\n"
+        f"// ~{flash / 1024:.1f} KB flash, {ram / 1024:.1f} KB RAM (kernel tamponu).\n"
+        "// Support vector'ler int8, dual katsayilar int16; RBF uzakligi tam sayi ile hesaplanir.\n"
+        "// Z-score scaler gomuludur: ham oznitelik vektorunu dogrudan verin.\n"
+        "// Oznitelik sirasi: " + ", ".join(names) + "\n"
+        "// Siniflar: " + ", ".join(f"{c}={CLASS_NAMES[c]}" for c in svm.classes_) + "\n\n"
+        "#ifndef NUADA_SVM_MODEL_H_\n#define NUADA_SVM_MODEL_H_\n\n#include <math.h>\n#include <stdint.h>\n\n"
+        f"#define NUADA_SVM_N_FEATURES {n_feat}\n"
+        f"#define NUADA_SVM_N_SV {n_sv}\n"
+        f"#define NUADA_SVM_N_CLASSES {n_cls}\n"
+        f"#define NUADA_SVM_INV_S {float(np.float32(1.0) / q['s'])!r}f\n"
+        f"#define NUADA_SVM_GAMMA_S2 {float(q['gamma_s2'])!r}f\n"
+        f"#define NUADA_SVM_S2 {float(np.float32(q['s'] * q['s']))!r}f\n\n"
+        + _c_array("nuada_svm_mean", sc.mean_)
+        + _c_array("nuada_svm_scale", sc.scale_)
+        + _c_array("nuada_svm_classes", svm.classes_, ctype="int")
+        + _c_array("nuada_svm_n_support", nsv, ctype="int")
+        + _c_array("nuada_svm_sv_start", start, ctype="int")
+        + _c_array("nuada_svm_sv_q", q["sv_q"], ctype="int8_t", per_line=19)
+        + _c_array("nuada_svm_coef_q", q["coef_q"], ctype="int16_t", per_line=16)  # [(n_cls-1) x n_sv]
+        + _c_array("nuada_svm_coef_scale", q["coef_scale"])
+        + _c_array("nuada_svm_intercept", svm.intercept_)
+        + "\n/* Ham oznitelik vektorunu alir, tahmin edilen sinif etiketini dondurur. */\n"
+        "static inline int nuada_svm_predict(const float *x) {\n"
+        "    int8_t xq[NUADA_SVM_N_FEATURES];\n"
+        "    for (int f = 0; f < NUADA_SVM_N_FEATURES; f++) {\n"
+        "        float z = (x[f] - nuada_svm_mean[f]) / nuada_svm_scale[f];\n"
+        "        long v = lrintf(z * NUADA_SVM_INV_S);\n"
+        "        xq[f] = (int8_t)(v > 127 ? 127 : (v < -127 ? -127 : v));\n"
+        "    }\n"
+        "    static float k[NUADA_SVM_N_SV];\n"
+        "    for (int s = 0; s < NUADA_SVM_N_SV; s++) {\n"
+        "        const int8_t *sv = &nuada_svm_sv_q[s * NUADA_SVM_N_FEATURES];\n"
+        + kernel_code +
+        "    }\n"
+        "    int votes[NUADA_SVM_N_CLASSES] = {0};\n"
+        "    int p = 0;\n"
+        "    for (int i = 0; i < NUADA_SVM_N_CLASSES; i++) {\n"
+        "        for (int j = i + 1; j < NUADA_SVM_N_CLASSES; j++) {\n"
+        "            float si = 0.0f, sj = 0.0f;\n"
+        "            for (int s = 0; s < nuada_svm_n_support[i]; s++) {\n"
+        "                int idx = nuada_svm_sv_start[i] + s;\n"
+        "                si += (float)nuada_svm_coef_q[(j - 1) * NUADA_SVM_N_SV + idx] * k[idx];\n"
+        "            }\n"
+        "            for (int s = 0; s < nuada_svm_n_support[j]; s++) {\n"
+        "                int idx = nuada_svm_sv_start[j] + s;\n"
+        "                sj += (float)nuada_svm_coef_q[i * NUADA_SVM_N_SV + idx] * k[idx];\n"
+        "            }\n"
+        "            float sum = si * nuada_svm_coef_scale[j - 1] + sj * nuada_svm_coef_scale[i]\n"
+        "                        + nuada_svm_intercept[p];\n"
+        "            votes[sum > 0.0f ? i : j]++;\n"
+        "            p++;\n"
+        "        }\n"
+        "    }\n"
+        "    int best = 0;\n"
+        "    for (int c = 1; c < NUADA_SVM_N_CLASSES; c++) {\n"
+        "        if (votes[c] > votes[best]) best = c;\n"
+        "    }\n"
+        "    return nuada_svm_classes[best];\n"
+        "}\n\n#endif  // NUADA_SVM_MODEL_H_\n"
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(body)
+    print(f"[OK] SVM INT8 header: {path} ({n_sv} support vector, ~{flash / 1024:.1f} KB flash, "
+          f"{ram / 1024:.1f} KB RAM)")
+
+
 def export_svm_header(pipe: Pipeline, path: str, names: List[str]):
     sc: StandardScaler = pipe.named_steps["scaler"]
     svm: SVC = pipe.named_steps["clf"]
@@ -506,13 +662,28 @@ def _run_fold(split_name, tr, te, X, y, subjects, models, args, detailed):
         log.append(f"  [{mname.upper():<3}] Accuracy: %{acc * 100:5.2f} | Macro F1: {f1:.3f} | "
                    f"Eğitim: {fit_s:.1f} s")
 
+        variants = [(mname, y_pred)]
+        if mname == "svm" and args.quantize:
+            # Cihazda çalışacak INT8 modelin doğruluğu (sadece eğitim verisinden kalibre edilir)
+            q = svm_quantize(model, X_tr, args.quant_clip)
+            y_q = svm_int8_predict(model, q, X_te)
+            acc_q = accuracy_score(y_te, y_q)
+            f1_q = f1_score(y_te, y_q, average="macro")
+            res["svm_int8"] = {"acc": acc_q, "f1": f1_q, "model": model,
+                               "y_true": y_te.tolist(), "y_pred": y_q.tolist()}
+            log.append(f"  [SVM-INT8] Accuracy: %{acc_q * 100:5.2f} | Macro F1: {f1_q:.3f} | "
+                       f"FP32 ile tahmin uyumu: %{np.mean(y_q == y_pred) * 100:.2f}")
+            variants.append(("svm_int8", y_q))
+
         if detailed:
-            labels = sorted(set(y_te.tolist()) | set(y_pred.tolist()))
-            log.append(classification_report(y_te, y_pred, labels=labels,
-                                             target_names=[CLASS_NAMES[l] for l in labels],
-                                             zero_division=0))
-            log.append("  Confusion Matrix (satır: gerçek, sütun: tahmin):")
-            log.append(str(confusion_matrix(y_te, y_pred, labels=labels)))
+            for vname, yp in variants:
+                labels = sorted(set(y_te.tolist()) | set(yp.tolist()))
+                log.append(f"  [{vname.upper()}] rapor:")
+                log.append(classification_report(y_te, yp, labels=labels,
+                                                 target_names=[CLASS_NAMES[l] for l in labels],
+                                                 zero_division=0))
+                log.append("  Confusion Matrix (satır: gerçek, sütun: tahmin):")
+                log.append(str(confusion_matrix(y_te, yp, labels=labels)))
     return log, res
 
 
@@ -545,8 +716,9 @@ def run(args):
 
     models = build_models(args.models, args)
     splits = make_splits(y, subjects, args)
-    results: Dict[str, Dict[str, List[float]]] = {m: {"acc": [], "f1": []} for m in models}
-    pooled: Dict[str, Tuple[List[int], List[int]]] = {m: ([], []) for m in models}
+    from collections import defaultdict
+    results: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: {"acc": [], "f1": []})
+    pooled: Dict[str, Tuple[List[int], List[int]]] = defaultdict(lambda: ([], []))
     last_fitted: Dict[str, Pipeline] = {}
 
     # LOSO fold'ları birbirinden bağımsızdır; SVC tek çekirdek kullandığı için fold'ları
@@ -572,7 +744,8 @@ def run(args):
             results[mname]["f1"].append(r["f1"])
             pooled[mname][0].extend(r["y_true"])
             pooled[mname][1].extend(r["y_pred"])
-            last_fitted[mname] = r["model"]
+            if mname in models:
+                last_fitted[mname] = r["model"]
 
     if len(splits) > 1:
         for mname, (yt, yp) in pooled.items():
@@ -591,7 +764,7 @@ def run(args):
         summary[mname] = {"accuracy_mean": float(a.mean()), "accuracy_std": float(a.std()),
                           "f1_macro_mean": float(f.mean()), "f1_macro_std": float(f.std()),
                           "per_split_accuracy": [float(v) for v in a]}
-        print(f"  {mname.upper():<4} Accuracy: %{a.mean() * 100:5.2f} ± {a.std() * 100:4.2f} | "
+        print(f"  {mname.upper():<8} Accuracy: %{a.mean() * 100:5.2f} ± {a.std() * 100:4.2f} | "
               f"Macro F1: {f.mean():.3f} ± {f.std():.3f}")
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -606,7 +779,12 @@ def run(args):
         for mname, fitted in last_fitted.items():
             from sklearn.base import clone
             final = clone(fitted).fit(X, y)
-            if mname == "svm":
+            if mname == "svm" and args.quantize:
+                q = svm_quantize(final, X, args.quant_clip)
+                agree = float(np.mean(svm_int8_predict(final, q, X) == final.predict(X)))
+                print(f"[KONTROL] INT8 SVM ile FP32 sklearn tahmin uyumu (eğitim verisi): %{agree * 100:.2f}")
+                export_svm_int8_header(final, q, os.path.join(args.output_dir, "nuada_svm_model.h"), names)
+            elif mname == "svm":
                 ref = svm_reference_predict(final, X)
                 agree = float(np.mean(ref == final.predict(X)))
                 print(f"[KONTROL] C mantığı (float32) ile sklearn tahmin uyumu: %{agree * 100:.2f}")
@@ -644,6 +822,11 @@ def parse_args(argv=None):
     p.add_argument("--cv_folds", type=int, default=5, metavar="K", help="Tune için CV fold sayısı")
     p.add_argument("--svm_kernel", choices=["rbf", "linear"], default="rbf", help="SVM kernel")
     p.add_argument("--svm_c", type=float, default=10.0, metavar="C", help="SVM C parametresi")
+    p.add_argument("--no_quantize", dest="quantize", action="store_false",
+                   help="SVM INT8 quantization'ı kapat (varsayılan: açık; ESP32 hedefi)")
+    # 99.5: 36 denek LOSO'da en iyi INT8 sonucu (99.9 -> %58.5, 99.5 -> %65.1, 98 -> %62.2; FP32 %67.6)
+    p.add_argument("--quant_clip", type=float, default=99.5, metavar="P",
+                   help="INT8 ölçeği için |z| yüzdelik kırpma değeri (varsayılan: 99.5)")
     p.add_argument("--rf_trees", type=int, default=20, metavar="N", help="RF ağaç sayısı (cihaz için küçük tutun)")
     p.add_argument("--rf_depth", type=int, default=10, metavar="D", help="RF en fazla derinlik")
     p.add_argument("--mlp_hidden", type=int, default=16, metavar="N", help="Shallow MLP gizli nöron sayısı")

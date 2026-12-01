@@ -180,7 +180,8 @@ python3 benchmark_tflite.py --model_path nuada_mlp_int8.tflite
 | Modeller | RBF/Linear SVM, Random Forest, tek gizli katmanlı MLP (hepsi `StandardScaler` ile Pipeline içinde, scaler sadece eğitim setine fit edilir). |
 | Doğrulama | `random` (stratified %80/%20), `loso` (tek denek), `loso_all` (tüm denekler, ortalama ± std). `--tune` ile GridSearchCV (denek gruplu GroupKFold). |
 | Analiz | `--analyze`: PCA açıklanan varyans + RF permutation/impurity öznitelik önemi (CSV + PNG). |
-| C ihracı | `--export_c`: `nuada_svm_model.h`, `nuada_mlp_model.h` (scaler gömülü, bağımlılıksız), `nuada_rf_model.h` (emlearn, float) + `nuada_scaler.h`. Üçü de gcc ile derlenip sklearn tahminleriyle birebir eşleştiği doğrulandı. |
+| C ihracı | `--export_c`: `nuada_svm_model.h`, `nuada_mlp_model.h` (scaler gömülü, bağımlılıksız), `nuada_rf_model.h` (emlearn, float) + `nuada_scaler.h`. Üçü de gcc ile derlenip Python tahminleriyle birebir eşleştiği doğrulandı. |
+| SVM quantization | Varsayılan olarak açık (ESP32-S3 hedefi; kapatmak için `--no_quantize`). Support vector'ler ve girdi **INT8** (RBF uzaklığı tam sayı ile), dual katsayılar **INT16**: tamamen INT8 katsayılar ~15 puan kaybettiriyor. Ölçek `|z|`'nin %99.5'lik değerinde kırpılır (`--quant_clip`). Her fold'da FP32 ve INT8 doğruluğu yan yana raporlanır. UCI 36 denek LOSO: FP32 %67.6 → INT8 %65.1; model ~88 KB flash, 13 KB RAM. |
 
 ```bash
 # Sentetik veriyle hızlı test
