@@ -241,6 +241,7 @@ class App {
     // Fingers.
     if (this.manualFingers && !this.safeHold) this.hand.setFingerTargets(this.manualFlex, 1);
     else this.hand.setFingerTargets(this.gestures.targets, this.gestures.speedScale);
+    this.hand.setThumbOpposition(this.safeHold ? 0 : this.gestures.thumbOpposition);
 
     const profile = GESTURE_PROFILES[this.gestures.current];
     this.hand.setAccent(profile.color);

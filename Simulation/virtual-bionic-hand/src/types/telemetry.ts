@@ -63,5 +63,7 @@ export interface GestureProfile {
   /** Accent colour as hex number. */
   color: number;
   pose: FingerValues;
+  /** Thumb opposition 0..1 (rolls the thumb towards the index). Default 0. */
+  thumbOpposition?: number;
 }
 

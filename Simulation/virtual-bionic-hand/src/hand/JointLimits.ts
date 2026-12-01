@@ -9,6 +9,15 @@ export interface JointLimit {
   axis: readonly [number, number, number];
 }
 
+/**
+ * Optional secondary rotation applied at the first joint before flexion (thumb opposition:
+ * the thumb rolls about its own long axis to face the index pad). Axis is in the parent frame.
+ */
+export interface OppositionLimit {
+  axis: readonly [number, number, number];
+  maxDeg: number;
+}
+
 export interface FingerSpec {
   id: FingerId;
   label: string;
@@ -18,6 +27,8 @@ export interface FingerSpec {
   /** Length of the segment that follows each joint. */
   segmentLengths: number[];
   segmentRadius: number;
+  /** Thumb opposition (0..1 maps to 0..maxDeg), driven by the active gesture. */
+  opposition?: OppositionLimit;
   /** Static tip marker node, for fingers whose last joint is not named "Tip". */
   tipNodeName?: string;
   /** Maximum flexion change per second (normalised units/s). */
@@ -43,6 +54,8 @@ export const FINGER_SPECS: Record<FingerId, FingerSpec> = {
     ],
     segmentLengths: [0.6, 0.42, 0.36],
     segmentRadius: 0.19,
+    // Rolls the thumb about its long axis towards the index (needed for tip-to-tip pinch).
+    opposition: { axis: [0, -1, 0], maxDeg: 30 },
     maxSpeed: 2.4,
     smoothing: 9,
     minFlex: 0,

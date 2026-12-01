@@ -13,10 +13,10 @@ const poses = {
   open: [0, 0, 0],
   power: [0.8, 0.85, 0.85],
   fist: [1, 1, 1],
-  pinch: [0.45, 0.6, 0.2],
+  pinch: [0.56, 0.7, 0.2],
   pointing: [0.8, 0, 1],
   partial: [0.5, 0.5, 0.5],
-  thumb_index: [0.45, 0.6, 0.05],
+  thumb_index: [0.56, 0.7, 0.05],
   thumb_middle: [0.65, 0.1, 0.7],
 };
 const emgProfiles = {

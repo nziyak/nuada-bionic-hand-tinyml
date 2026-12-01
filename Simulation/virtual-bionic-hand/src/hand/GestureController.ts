@@ -35,7 +35,9 @@ export const GESTURE_PROFILES: Record<GestureId, GestureProfile> = {
     label: 'Pinch Grasp',
     description: 'Precision grip with thumb and index',
     color: 0xb388ff,
-    pose: { thumb: 0.45, index: 0.6, middle: 0.2 },
+    // Thumb opposition + flexion tuned so the thumb and index pads just touch (tools/check-pose.ts: pad gap ≈ 0).
+    pose: { thumb: 0.56, index: 0.7, middle: 0.2 },
+    thumbOpposition: 0.44,
   },
   pointing: {
     id: 'pointing',
@@ -56,7 +58,8 @@ export const GESTURE_PROFILES: Record<GestureId, GestureProfile> = {
     label: 'Thumb-Index Contact',
     description: 'Thumb tip touches index tip',
     color: 0xf06ad8,
-    pose: { thumb: 0.45, index: 0.6, middle: 0.05 },
+    pose: { thumb: 0.56, index: 0.7, middle: 0.05 },
+    thumbOpposition: 0.44,
   },
   thumb_middle_contact: {
     id: 'thumb_middle_contact',
@@ -149,6 +152,11 @@ export class GestureController {
     this.safeReason = reason;
     this.speedScale = 0.6;
     Object.assign(this.targets, GESTURE_PROFILES.rest.pose);
+  }
+
+  /** Thumb opposition for the active gesture (0 while in the safe pose). */
+  get thumbOpposition(): number {
+    return this.phase === 'safe' ? 0 : GESTURE_PROFILES[this.current].thumbOpposition ?? 0;
   }
 
   update(fingersSettled: boolean): void {

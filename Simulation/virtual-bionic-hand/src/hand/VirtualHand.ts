@@ -241,6 +241,11 @@ export class VirtualHand {
     }
   }
 
+  /** Thumb opposition (0..1), set from the active gesture. */
+  setThumbOpposition(v: number): void {
+    this.fingers.thumb.setOpposition(v);
+  }
+
   get settled(): boolean {
     return FINGER_IDS.every((f) => this.fingers[f].settled);
   }
@@ -289,7 +294,7 @@ export class VirtualHand {
 
   /** Reset to a neutral relaxed hand without animation. */
   snapReset(rest: FingerValues): void {
-    for (const f of FINGER_IDS) this.fingers[f].snapTo(rest[f]);
+    for (const f of FINGER_IDS) this.fingers[f].snapTo(rest[f], 0);
     this.pivot.quaternion.identity();
   }
 
