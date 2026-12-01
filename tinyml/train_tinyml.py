@@ -211,9 +211,13 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
 # 2. INT8 QUANTIZATION VE C HEADER ÜRETİMİ
 # ==============================================================================
 
-def export_c_header(tflite_bytes: bytes, output_path: str, model_name: str = "nuada_model"):
+def export_c_header(tflite_bytes: bytes, output_path: str, model_name: str = "nuada_model",
+                    feat_mean=None, feat_std=None):
     """
     .tflite ikili model baytlarını C/C++ uyumlu 'model_data.h' header dosyasına dönüştürür.
+    feat_mean / feat_std verilirse (MLP), cihazın girdiyi eğitimdekiyle aynı şekilde
+    normalize edebilmesi için Z-score parametreleri de header'a yazılır:
+        x_norm[i] = (x[i] - g_<model>_feat_mean[i]) / g_<model>_feat_std[i]
     """
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     hex_lines = []
@@ -225,6 +229,15 @@ def export_c_header(tflite_bytes: bytes, output_path: str, model_name: str = "nu
             line_bytes = []
     if line_bytes:
         hex_lines.append("  " + ", ".join(line_bytes))
+
+    norm_block = ""
+    if feat_mean is not None and feat_std is not None:
+        fmt = lambda arr: ", ".join(f"{float(v)!r}f" for v in arr)
+        n = len(feat_mean)
+        norm_block = (
+            f"\n// Z-score normalizasyonu (yalnizca egitim verisinden hesaplandi)\n"
+            f"const float g_{model_name}_feat_mean[{n}] = {{ {fmt(feat_mean)} }};\n"
+            f"const float g_{model_name}_feat_std[{n}] = {{ {fmt(feat_std)} }};\n")
 
     header_content = f"""// Bu dosya train_tinyml.py tarafindan otomatik olarak uretilmistir.
 // Model: {model_name}
@@ -244,7 +257,7 @@ alignas(16) const unsigned char g_{model_name}_data[] = {{
 }};
 
 const unsigned int g_{model_name}_len = {len(tflite_bytes)};
-
+{norm_block}
 #ifdef __cplusplus
 }}
 #endif
@@ -283,6 +296,10 @@ def run_pipeline(args):
     print(f"Epok Sayısı    : {args.epochs}")
     print(f"Batch Boyutu   : {args.batch_size}")
     print(f"Quantization   : {'Aktif (INT8 PTQ)' if args.quantize else 'Devre Dışı (Float32)'}")
+    print(f"Seed           : {args.seed}")
+
+    # Tekrarlanabilirlik: ağırlık başlatma, dropout ve karıştırma aynı seed ile sabitlenir
+    tf.keras.utils.set_random_seed(args.seed)
 
     # 1. Veri Yükleme
     if args.mock or not args.dataset_dir:
@@ -302,11 +319,9 @@ def run_pipeline(args):
             feats = extract_window_features(x_emg[i], x_imu[i])
             feat_list.append(feats)
         X = np.array(feat_list, dtype=np.float32)
-        # Z-score Normalizasyonu: Farklı sensör ve voltaj seviyelerini standart aralığa çeker
-        X_mean = np.mean(X, axis=0)
-        X_std = np.std(X, axis=0) + 1e-7
-        X = (X - X_mean) / X_std
-        print(f"[ISLEM] MLP Giriş Boyutu: {X.shape} (Z-Score normalize edildi)")
+        # Z-score normalizasyonu train/test ayrımından SONRA, yalnızca eğitim verisiyle yapılır
+        # (aşağıda). Tüm veriyle yapmak test deneğinin istatistiklerini eğitime sızdırır.
+        print(f"[ISLEM] MLP Giriş Boyutu: {X.shape}")
         model = build_deep_mlp(input_dim=19, num_classes=5)
     else:  # cnn
         X = x_emg  # (N, 20, 4)
@@ -339,8 +354,37 @@ def run_pipeline(args):
         train_idx, test_idx = indices[:split_idx], indices[split_idx:]
         print(f"[SPLIT] Rastgele Ayrım: %80 Eğitim ({len(train_idx)} pencere) / %20 Test ({len(test_idx)} pencere)")
 
-    X_train, y_train = X[train_idx], y[train_idx]
+    # Doğrulama (validation) kümesi: EarlyStopping test verisine bakmamalı, yoksa test sonucu
+    # model seçimine sızar. Doğrulama kümesi eğitim tarafından ayrılır:
+    #   - LOSO  : eğitim deneklerinden biri (testteki gibi "hiç görülmemiş kişi" koşulu)
+    #   - random: eğitim pencerelerinin %10'u
+    train_subjects = sorted(set(subjects[train_idx].tolist()))
+    if args.split_strategy == "loso" and len(train_subjects) >= 2 and len(test_idx) and \
+            set(subjects[test_idx].tolist()) != set(train_subjects):
+        val_subject = train_subjects[-1]
+        val_mask = subjects[train_idx] == val_subject
+        val_idx, fit_idx = train_idx[val_mask], train_idx[~val_mask]
+        print(f"[SPLIT] Doğrulama (EarlyStopping) Deneği     : Subject {val_subject} ({len(val_idx)} pencere)")
+    else:
+        rng = np.random.RandomState(args.seed)
+        perm = rng.permutation(train_idx)
+        n_val = max(1, int(0.1 * len(perm)))
+        val_idx, fit_idx = perm[:n_val], perm[n_val:]
+        print(f"[SPLIT] Doğrulama (EarlyStopping): eğitimin %10'u ({len(val_idx)} pencere)")
+
+    X_train, y_train = X[fit_idx], y[fit_idx]
+    X_val, y_val = X[val_idx], y[val_idx]
     X_test, y_test = X[test_idx], y[test_idx]
+
+    feat_mean = feat_std = None
+    if args.model_type == "mlp":
+        # Z-score parametreleri SADECE eğitim (fit) kümesinden; val/test aynı parametrelerle dönüştürülür
+        feat_mean = X_train.mean(axis=0)
+        feat_std = X_train.std(axis=0) + 1e-7
+        X_train = (X_train - feat_mean) / feat_std
+        X_val = (X_val - feat_mean) / feat_std
+        X_test = (X_test - feat_mean) / feat_std
+        print("[ISLEM] Z-Score normalizasyonu yalnızca eğitim verisiyle hesaplandı")
 
     # Veri Çoğaltma ve Gürültü Enjeksiyonu (Data Augmentation / Noise Robustness):
     # Gerçek dünya elektrot temassızlığı ve termal gürültüye karşı modeli dayanıklı kılmak için
@@ -361,7 +405,7 @@ def run_pipeline(args):
     ]
     history = model.fit(
         X_train, y_train,
-        validation_data=(X_test, y_test),
+        validation_data=(X_val, y_val),
         epochs=args.epochs,
         batch_size=args.batch_size,
         callbacks=callbacks,
@@ -410,9 +454,33 @@ def run_pipeline(args):
             f.write(tflite_model)
         print(f"[OK] Quantized INT8 TFLite Modeli Kaydedildi: {tflite_path} ({len(tflite_model)} bayt)")
 
+        # Cihazda çalışacak INT8 modelin test doğruluğu (float Keras modelinden farklı olabilir)
+        interp = tf.lite.Interpreter(model_content=tflite_model)
+        interp.allocate_tensors()
+        inp, out = interp.get_input_details()[0], interp.get_output_details()[0]
+        in_scale, in_zero = inp["quantization"]
+        y_pred_q = []
+        for i in range(len(X_test)):
+            xq = np.round(X_test[i] / in_scale + in_zero)
+            xq = np.clip(xq, -128, 127).astype(np.int8)[None, ...]
+            interp.set_tensor(inp["index"], xq)
+            interp.invoke()
+            y_pred_q.append(int(np.argmax(interp.get_tensor(out["index"])[0])))
+        y_pred_q = np.array(y_pred_q)
+        acc_q = float(np.mean(y_pred_q == y_test))
+        print(f"INT8 TFLITE -> Test Accuracy: %{acc_q * 100:.2f} (float Keras: %{test_acc * 100:.2f})")
+        try:
+            from sklearn.metrics import classification_report
+            print("\nINT8 Classification Report:")
+            print(classification_report(y_test, y_pred_q, labels=list(range(5)),
+                                        target_names=[GESTURE_CLASSES[i] for i in range(5)], zero_division=0))
+        except ImportError:
+            pass
+
         # C Header Yazma
         if args.output_header:
-            export_c_header(tflite_model, args.output_header, model_name=f"nuada_{args.model_type}")
+            export_c_header(tflite_model, args.output_header, model_name=f"nuada_{args.model_type}",
+                            feat_mean=feat_mean, feat_std=feat_std)
     else:
         # Standart Float32 TFLite
         converter = tf.lite.TFLiteConverter.from_keras_model(model)
@@ -422,7 +490,8 @@ def run_pipeline(args):
             f.write(tflite_model)
         print(f"[OK] Standart Float32 TFLite Modeli Kaydedildi: {tflite_path} ({len(tflite_model)} bayt)")
         if args.output_header:
-            export_c_header(tflite_model, args.output_header, model_name=f"nuada_{args.model_type}")
+            export_c_header(tflite_model, args.output_header, model_name=f"nuada_{args.model_type}",
+                            feat_mean=feat_mean, feat_std=feat_std)
 
 
 if __name__ == "__main__":
@@ -446,6 +515,8 @@ if __name__ == "__main__":
                         help="Gerçek veri yoksa sentetik fizyolojik veri üret")
     parser.add_argument("--samples_per_class", type=int, default=150, metavar="N",
                         help="Mock modunda sınıf başına pencere sayısı")
+    parser.add_argument("--seed", type=int, default=42, metavar="N",
+                        help="Rastgelelik tohumu (ağırlık başlatma, dropout, doğrulama ayrımı)")
     parser.add_argument("--split_strategy", type=str, choices=["random", "loso"], default="random", metavar="STRAT",
                         help="Veri ayırma: 'random' (%%80/%%20) veya 'loso' (LOSO)")
     parser.add_argument("--test_subject", type=str, default="01", metavar="ID",

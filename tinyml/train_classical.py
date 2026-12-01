@@ -160,8 +160,13 @@ def make_splits(y: np.ndarray, subjects: np.ndarray, args) -> List[Tuple[str, np
     if args.split_strategy == "loso_all":
         return [(f"LOSO test={s}", np.where(subjects != s)[0], np.where(subjects == s)[0]) for s in uniq]
 
+    # train_tinyml.py ile BİREBİR aynı ayrım (seed 42 ile karıştır, ilk %80 eğitim):
+    # SVM ile Deep MLP / 1D-CNN aynı test pencereleri üzerinde karşılaştırılır.
     idx = np.arange(len(y))
-    tr, te = train_test_split(idx, test_size=0.2, stratify=y, random_state=42)
+    np.random.seed(42)
+    np.random.shuffle(idx)
+    split = int(0.8 * len(y))
+    tr, te = idx[:split], idx[split:]
     print("[NOT] Rastgele ayrımda örtüşen pencereler train/test'e dağılır; skor iyimser olur. "
           "Raporda LOSO sonuçlarını esas alın.")
     return [("Random 80/20", tr, te)]

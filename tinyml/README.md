@@ -52,6 +52,14 @@ Ziya'nın adım adım izleyeceği teknik yol haritası:
 - **Sampling Rate:** 100 Hz (veya 1000 Hz'den 100 Hz'e downsampled).
 - **Window Size:** 200 ms (100 Hz'de pencere başına 20 örnek).
 - **Stride (Hop Size):** 50 ms (her 50 ms'de bir yeni inference, 15 örnek overlap / %75 örtüşme).
+
+> [!WARNING]
+> **Örnekleme hızı: dikkat noktaları**
+> - **Cihazın şu anki hızı:** [`firmware/esp32s3_ad8232_test/main.cpp`](../firmware/esp32s3_ad8232_test/main.cpp) 4 EMG kanalını (ADC1, 12 bit) ve MPU-6050'yi **100 Hz**'de, her 10 ms'de eş zamanlı okur. Planlanan 2000 Hz DMA ADC sürücüsü henüz yazılmadı.
+> - **UCI ile pencere farkı:** UCI verisi 1000 Hz'dir; `load_csv_dataset()` onu **200 Hz**'e düşürür (`[::5]`). Yani UCI'de 20 örneklik pencere **100 ms**, bizim cihazda (100 Hz) **200 ms** eder. UCI sonuçları kendi cihazımızla birebir karşılaştırılmamalı; kendi verimizle eğitince fark ortadan kalkar.
+> - **Seri hat kapasitesi:** Bir `DATA,...` satırı en fazla ~70 karakter; 100 Hz'de ≈ 70 kbit/s, 115 200 baud'un ~%60'ı. Örnekleme 200 Hz'e çıkarılırsa baud en az 230 400 yapılmalı.
+> - **Sensör:** Muscle Sensor v3 doğrultulmuş, yavaş değişen bir zarf (envelope) verdiği için 100 Hz yeterlidir. Ham EMG (20–450 Hz) okunsaydı en az ~1 kHz gerekirdi.
+
 - **Gesture Classes (5 Sınıf):**
   - 0: `REST` (Dinlenme / Boşta)
   - 1: `FIST` (Yumruk / Power Grasp - FDS kası)
@@ -78,6 +86,12 @@ ESP32-S3 üzerinde çalışacak modeller TensorFlow Lite for Microcontrollers (T
 - Optimizer: `Adam(learning_rate=0.001)`
 - Regularization: Overfitting'i önlemek için `EarlyStopping(patience=8, restore_best_weights=True)`
 - Evaluation Metrics: Test Accuracy, Confusion Matrix, Sınıf bazlı F1-Score.
+- **Test sızıntısı yok (düzeltildi, 01.12.2026):**
+  - Z-score normalizasyonu train/test ayrımından **sonra**, yalnızca eğitim verisiyle hesaplanır (önceden test deneği dahil tüm veriden hesaplanıyordu). Parametreler `model_data.h` içine `g_nuada_mlp_feat_mean/std` olarak yazılır; cihaz girdiyi aynı şekilde normalize etmelidir.
+  - EarlyStopping test kümesine değil ayrı bir **doğrulama** kümesine bakar: random ayrımda eğitimin %10'u, LOSO'da eğitim deneklerinden biri.
+  - `--seed` (varsayılan 42) ile sonuçlar tekrarlanabilir.
+  - INT8 TFLite modelin test doğruluğu da ölçülür (`INT8 TFLITE -> Test Accuracy`); cihazda çalışacak olan bu modeldir.
+- Sızıntısız sonuçlar (UCI 8 denek, INT8, 3 seed ortalaması): MLP %76.3 / CNN %70.6 (80/20); LOSO 8 denek ortalaması MLP %60.4 / CNN %61.1. Ayrıntı: `docs/presentations/2nd_presentation/notlar.md` Bölüm 9.
 
 ### Adım 4: INT8 Post-Training Quantization (PTQ)
 Float32 model ağırlıkları ve aktivasyonları INT8 formatına dönüştürülür:

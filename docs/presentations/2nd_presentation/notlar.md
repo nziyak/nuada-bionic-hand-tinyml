@@ -115,41 +115,44 @@ Donanım kartının lehimleme ve montaj süreci devam ederken TinyML boru hattı
 | **Stratejik Hız & Değer** | **Anında Uçtan Uca Doğrulama** | **Uzun Ön-İşleme Süreci** | Saatler içinde INT8 quantization tamamlanıp ESP32 C header'ı (`model_data.h`) üretilmiştir. |
 
 ### Sunumda Vurgulanacak Seçim Özeti:
-1. **Mimari Doğrulama:** Donanım beklenirken yazılım ekibi boş durmadı; 19-feature evrensel vektörü, INT8 PTQ quantization ve ESP32 C header üretim hattı gerçek insan verileriyle test edildi ve %82 doğruluğa ulaşıldı.
+1. **Mimari Doğrulama:** Donanım beklenirken yazılım ekibi boş durmadı; 19-feature evrensel vektörü, INT8 PTQ quantization ve ESP32 C header üretim hattı gerçek insan verileriyle test edildi; sızıntısız ölçümde INT8 Deep MLP %76.3 test doğruluğuna ulaştı.
 2. **Kanal & Sınıf Uyumu:** UCI'daki 8 kanaldan 4'ü seçilerek donanımımızın 4-kanal kısıtı modellendi; sınıflar hedef 5 hareketimizle birebir eşleştirildi.
 3. **Sıfır Entegrasyon Maliyeti:** Lehimlenen karttan ilk canlı veri kaydedildiği gün (`record_live_emg.py`), pipeline kodunda tek bir satır dahi değiştirilmeden aynı script ile model anında kendi sensörlerimize adapte edilecek.
 
 ---
 
-## 9. 1D-CNN vs. Deep MLP Karşılaştırma Tablosu (Nuri Ziya'nın Slaytı)
-Açık UCI sEMG veri seti ve ESP32-S3 mimarisi üzerinde elde edilen doğrulanmış karşılaştırma metrikleri:
+## 9. Deep MLP vs. 1D-CNN vs. SVM Karşılaştırma Tablosu
 
-| Karşılaştırma Kriteri | Deep MLP (Feature Tabanlı) | 1D-CNN (Zamansal Evrişimli) | ESP32-S3 & TinyML Notu |
-| :--- | :--- | :--- | :--- |
-| **Girdi Formatı** | 19 Elemanlı Vektör (16 EMG + 3 IMU) | 20 Örnek x 4 Kanal Matris (100 ms) | MLP matematiksel feature vektörü ister; CNN doğrudan ham sinyal alır |
-| **Model Dosya Boyutu (INT8)** | **5.19 KB** (5.312 bayt) | **11.24 KB** (11.512 bayt) | Her iki model de dahili Flash'a rahatlıkla sığar (< 15 KB) |
-| **Tensor Arena RAM İhtiyacı** | **19 KB** (%3.71 SRAM) | **32 KB** (%6.25 SRAM) | ESP32-S3'ün 512 KB SRAM'inin çok küçük bir kısmını tüketir |
-| **Çıkarım Latency** | **< 3 ms** | **~8 - 12 ms** | 100 Hz kontrol döngüsü için 50 ms bütçemiz var; ikisi de sınırın çok altında |
-| **Test Doğruluğu (Random %80/%20)** | **%76.35 - %82.00** | **%70.80 - %76.00** | Fizyolojik downsampling ve doğru sınıf eşlemesi ile yüksek doğruluk |
-| **REST (Dinlenme) Yakalama** | **%97** (246 / 254 doğru) | **%96** (243 / 254 doğru) | Dinlenme anı yüksek kararlılıkla yakalanmaktadır |
-| **PINCH/FLEX (Cımbız) Yakalama** | **%92** (257 / 278 doğru) | **%86** (238 / 278 doğru) | Cımbız ve kavrama hareketleri %90+ seviyesindedir |
-| **OPEN/EXT (El Açma) Yakalama** | **%77** (226 / 293 doğru) | **%68** (199 / 293 doğru) | El açma ekstansör kaslarında güçlü ayrım |
-| **FIST (Yumruk) Yakalama** | **%67** (184 / 274 doğru) | **%68** (185 / 274 doğru) | Fleksör kas grubunda stabil aktivasyon |
-| **LOSO Çapraz Doğrulama (Subject 01)** | **%57.38** (FIST: %90 Recall) | **%55.10** (FIST: %88 Recall) | Biyolojik doku farkı nedeniyle sıfır kalibrasyonda %55-%60 seviyesine iner |
-| **Noise Robustness Testi** | **%76.86** (FIST: %72, PINCH: %91) | **%71.50** (PINCH: %85) | %5 yapay Gauss gürültüsü altında bile başarım korunmaktadır |
-| **Nihai Karar & Tercih** | **Birincil Model (Varsayılan)** | **İkincil / Yedek Model** | MLP hem %82 doğruluğa ulaştığı hem de daha az RAM ve CPU tükettiği için birincil seçildi |
+> [!IMPORTANT]
+> **Sızıntısız (leak-free) yeniden ölçüm (01.12.2026).** Önceki tablodaki MLP/CNN değerleri, `train_tinyml.py`'deki iki test sızıntısıyla ölçülmüştü: (1) Z-score normalizasyonu test deneği dahil tüm veriden hesaplanıyordu, (2) EarlyStopping test kümesine bakıyordu. Ayrıca LOSO (Subject 01: %57.38 / %55.10) değerleri güncel kodla tekrarlanamadı (aynı ayarla %74–80 çıktı). Kod düzeltildi; aşağıdaki tüm değerler **cihaza gidecek INT8 modellerin** sızıntısız sonuçlarıdır. MLP/CNN = 3 seed ortalaması (42, 43, 44); SVM deterministiktir. Hepsi aynı UCI alt kümesi (8 denek, 16 dosya), aynı 19 öznitelik ve aynı %80/%20 ayrımı (seed 42) ile ölçüldü.
+
+| Karşılaştırma Kriteri | Deep MLP | 1D-CNN | SVM (RBF) | ESP32-S3 & TinyML Notu |
+| :--- | :--- | :--- | :--- | :--- |
+| **Girdi Formatı** | 19 elemanlı vektör (16 EMG + 3 IMU) | 20 örnek x 4 kanal matris | 19 elemanlı vektör | MLP/SVM öznitelik vektörü ister; CNN ham pencereyi alır |
+| **Model Boyutu** | **5.17 KB** (5.296 bayt, INT8) | **11.24 KB** (11.512 bayt, INT8) | **88.3 KB** (SV int8 + katsayı int16) | ESP32-S3 N16R8: 16 MB flash |
+| **RAM** | **19 KB** tensor arena (%3.7 SRAM) | **32 KB** tensor arena (%6.3 SRAM) | **13 KB** kernel tamponu | 512 KB SRAM'in küçük bir kısmı |
+| **Test Doğruluğu (%80/%20)** | **%76.3** | **%70.6** | **%75.1** (FP32: %78.2) | Aynı test pencereleri |
+| **REST Yakalama** | **%97** | **%94** | **%97** | |
+| **PINCH/FLEX Yakalama** | **%91** | **%88** | **%91** | |
+| **OPEN/EXT Yakalama** | **%79** | **%77** | **%79** | |
+| **FIST Yakalama** | **%70** | **%59** | **%59** | |
+| **LOSO (8 deneğin ortalaması)** | **%60.4** | **%61.1** | **%61.5** | Hiç görülmemiş kişide üç model de ~%60–62: kişiye özel kalibrasyon gerekli |
+| **%5 Gauss Gürültüsü** | **%76.4** | **%68.1** | **%76.8** | |
+| **Nihai Karar** | **Birincil Model** | **Yedek Model** | **Doğruluk referansı (baseline)** | Doğruluk denk; MLP 17 kat küçük olduğu için birincil |
 
 ### 9.1 Kapsamlı Denek ve Gürültü Dayanımı (Noise Robustness) Matrisi
 
-Farklı denek sayıları (8 dosya / 4 denek vs. 16 dosya / 8 denek) ve farklı yapay Gauss gürültüsü oranlarında (%0, %2, %5, %10) elde edilen deneysel doğruluk değerleri:
+Sızıntısız pipeline, INT8 modeller, aynı %80/%20 ayrımı; MLP/CNN = 3 seed ortalaması:
 
-| Denek / Dosya Havuzu | Yapay Gürültü Seviyesi | Deep MLP Test Accuracy (%) | 1D-CNN Test Accuracy (%) | Biyomekanik & TinyML Yorumu |
-| :--- | :--- | :--- | :--- | :--- |
-| **8 Dosya (4 Denek, 3.409 Pencere)** | %0 (Temiz Sinyal) | **%76.83** | **%74.49** | Homojen küçük grupta her iki model de kararlı yakınsar. |
-| **16 Dosya (8 Denek, 6.850 Pencere)** | %0 (Temiz Sinyal) | **%77.88** | **%71.68** | Denek sayısı arttıkça MLP 19-feature uzayında genelleme gücünü korur. |
-| **16 Dosya (8 Denek, 6.850 Pencere)** | %2 Gauss Gürültüsü | **%76.72** | **%71.61** | Düşük sensör termal gürültüsünde modellerde kayıp ihmal edilebilir düzeydedir. |
-| **16 Dosya (8 Denek, 6.850 Pencere)** | %5 Gauss Gürültüsü | **%77.37** | **%72.55** | CNN evrişim filtreleri gürültü augmentasyonu ile kendini regüle eder. |
-| **16 Dosya (8 Denek, 6.850 Pencere)** | %10 Gauss Gürültüsü | **%76.28** | **%73.07** | Yüksek gürültüde bile MLP %76+ seviyesini koruyarak üstün feature kararlılığı gösterir. |
+| Denek / Dosya Havuzu | Yapay Gürültü Seviyesi | Deep MLP (%) | 1D-CNN (%) | SVM (%) | Yorum |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **8 Dosya (4 Denek, 3.409 Pencere)** | %0 | **77.0** | **75.1** | **77.4** | Küçük, homojen grupta üç model de yakın |
+| **16 Dosya (8 Denek, 6.850 Pencere)** | %0 | **76.3** | **70.6** | **75.1** | Denek sayısı artınca CNN geriler |
+| **16 Dosya (8 Denek, 6.850 Pencere)** | %2 | **76.5** | **70.4** | **76.8** | |
+| **16 Dosya (8 Denek, 6.850 Pencere)** | %5 | **76.4** | **68.1** | **76.8** | |
+| **16 Dosya (8 Denek, 6.850 Pencere)** | %10 | **76.4** | **61.9** | **76.0** | MLP/SVM kararlı; CNN'e gürültü normalize edilmemiş ham pencereye eklendiği için aynı yüzde onu daha çok etkiler |
+
+SVM FP32 karşılıkları: 79.3 · 78.2 · 78.0 · 78.0 · 78.0 %.
 
 ---
 
@@ -166,9 +169,9 @@ Farklı denek sayıları (8 dosya / 4 denek vs. 16 dosya / 8 denek) ve farklı y
 4. **F1-Score (Denge Skoru):** Precision ve Recall metriklerinin harmonik ortalamasıdır. Modelin genel kararlılığını tek bir puanda özetler (REST: 0.94, PINCH: 0.92).
 
 ### Modelin Eğitildiği Veri ile Test Verisi Ayrımı:
-* Model **kesinlikle eğitildiği veri üzerinde test edilmemiştir**. Veri sızıntısını (data leakage / overfitting) önlemek için iki katı doğrulama stratejisi uygulanmıştır:
-  1. **Rastgele Pencere Ayrımı:** Toplam verinin %80'i eğitim (Train), %20'si doğrulama/test (Test) olarak ayrılmıştır. Confusion matrix sadece bu %20'lik test kümesinden elde edilmiştir.
-  2. **LOSO (Leave-One-Subject-Out) Çapraz Doğrulama:** Örneğin 1 numaralı deneğin tüm verileri eğitimden tamamen çıkarılmış, model geri kalan deneklerle eğitilmiş ve hiç görmediği 1 numaralı denek üzerinde sıfır kalibrasyonla (zero-shot) test edilmiştir. Bu test, biyolojik kas dokusu farkı nedeniyle doğruluğun %57 seviyesine indiğini ve bu nedenle projemizde 15 saniyelik "Few-Shot Kalibrasyon" yönteminin zorunlu olduğunu ispatlamaktadır.
+* Model **kesinlikle eğitildiği veri üzerinde test edilmemiştir**. Veri sızıntısını (data leakage) önlemek için:
+  1. **Rastgele Pencere Ayrımı:** Verinin %80'i eğitim, %20'si test olarak ayrılır. Eğitimin ayrıca %10'u doğrulama (EarlyStopping) için ayrılır; test kümesi model seçiminde hiç kullanılmaz. Z-score normalizasyonu yalnızca eğitim verisinden hesaplanır. Confusion matrix sadece %20'lik test kümesinden elde edilir.
+  2. **LOSO (Leave-One-Subject-Out) Çapraz Doğrulama:** Bir deneğin tüm verileri eğitimden çıkarılır, model kalan deneklerle eğitilir (EarlyStopping için de bu deneklerden biri ayrılır) ve hiç görmediği denek üzerinde sıfır kalibrasyonla (zero-shot) test edilir; bu her denek için tekrarlanır. 8 deneğin ortalamasında üç model de ~%60–62'ye iner (MLP %60.4, CNN %61.1, SVM %61.5). Bu, biyolojik kas dokusu farkı nedeniyle projemizde "Few-Shot Kalibrasyon" yönteminin gerekli olduğunu gösterir.
 
 ---
 
@@ -177,8 +180,8 @@ Farklı denek sayıları (8 dosya / 4 denek vs. 16 dosya / 8 denek) ve farklı y
 ### S1: Kullanılan Açık Veri Setinin (UCI sEMG) Teknik Özellikleri Nelerdir?
 * **Açıklama:** UCI Machine Learning Repository bünyesindeki **"EMG Data for Gestures"** veri setidir (Lobov et al., 2018). 36 sağlıklı denekten, önkol çevresine yerleştirilen 8 kanallı Thalmic Labs Myo sensör bandı ile 1000 Hz örneklemede toplanmış 72 oturumluk ham kayıttır. Bu veri setinden projemizin 4 kanallı elektrot anatomisine (fleksör ve ekstansör kas grupları) karşılık gelen kanallar seçilmiş; sinyal 200 Hz'e alt-örneklenerek 100 ms'lik pencerelerle 5 temel hareket sınıfında modellenmiştir.
 
-### S2: Model Başarımının %60 Bandından %82 Bandına Yükselme Sebebi Nedir?
-* **Açıklama:** İlk denemelerde 1000 Hz ham veri üzerinde 20 ms'lik dar bir pencere kullanılmış ve veri setindeki hareketler arası işaretsiz geçiş gürültüleri (Class 0) ile dinlenme anı (Class 1) çakışmıştır. Sinyale 200 Hz alt-örnekleme uygulanıp 100 ms fizyolojik pencereye geçilmesi ve etiketlerin projemizin 5 hareket sınıfına doğru eşlenmesiyle model kararlılığı artmış; Deep MLP genel doğruluğu **%76.35 - %82.00** bandına ulaşmıştır.
+### S2: Model Başarımının %60 Bandından %76 Bandına Yükselme Sebebi Nedir?
+* **Açıklama:** İlk denemelerde 1000 Hz ham veri üzerinde 20 ms'lik dar bir pencere kullanılmış ve veri setindeki hareketler arası işaretsiz geçiş gürültüleri (Class 0) ile dinlenme anı (Class 1) çakışmıştır. Sinyale 200 Hz alt-örnekleme uygulanıp 100 ms fizyolojik pencereye geçilmesi ve etiketlerin projemizin 5 hareket sınıfına doğru eşlenmesiyle model kararlılığı artmış; sızıntısız ölçümde Deep MLP (INT8) %80/%20 test doğruluğu **%76.3**'tür (3 seed ortalaması). Daha önce raporlanan %76–82 bandı, test verisinin normalizasyona ve EarlyStopping'e sızdığı eski kodla ölçülmüştü.
 
 ### S3: Donanım Üretimi ile Yazılım/TinyML Hattı Nasıl Eşzamanlı Yürütülmektedir?
 * **Açıklama:** Donanım tarafında 4 kanallı TL084 sEMG dağıtım kartı, gerilim bölücüler ve MPU-6050 montajı için 6 sayfalık delikli pertinaks lehimleme ve montaj kılavuzu tamamlanmıştır (`docs/hardware/emg_hub_lehim_rehberi.pdf`). Donanım lehimleme süreci devam ederken TinyML hattı durdurulmamış; INT8 kuantalanmış modeller için ESP32-S3 C başlıkları (`model_data.h`), Core 1 FreeRTOS çıkarım görevi ve sürekli DMA ADC sürücüsü hazır hale getirilmiştir. Donanım tamamlandığı an sıfır bekleme süresiyle test edilecektir.
@@ -187,7 +190,7 @@ Farklı denek sayıları (8 dosya / 4 denek vs. 16 dosya / 8 denek) ve farklı y
 * **Açıklama:** Geliştirilen Three.js tabanlı 3D biyonik el simülasyonu ve ESP32 Core 0 UDP telemetri altyapısı, modelin sınıflandırma kararlarını donanım servolarına iletmeden önce sanal ortamda gerçek zamanlı görselleştirmek ve uçtan uca sistem gecikmesini doğrulamak amacıyla kullanılmaktadır.
 
 ### S5: Modele Yapay Gürültü Enjeksiyonu (Data Augmentation) Uygulandı mı?
-* **Açıklama:** Evet. Gerçek dünyadaki elektrot temassızlığı, kas titremesi ve çevresel gürültülere karşı modelin gürbüzlüğünü (noise robustness) artırmak amacıyla eğitim kümesine kontrollü Gauss beyaz gürültüsü eklenmiştir (standart sapma = 0.05). Model gürültü altında dahi **%76.86 genel doğruluğunu** korumuş, aşırı öğrenmeyi (overfitting) engelleyerek FIST yakalama duyarlılığını %67'den %72'ye çıkarmıştır.
+* **Açıklama:** Evet. Gerçek dünyadaki elektrot temassızlığı, kas titremesi ve çevresel gürültülere karşı modelin gürbüzlüğünü (noise robustness) artırmak amacıyla eğitim kümesine kontrollü Gauss beyaz gürültüsü eklenmiştir (standart sapma = 0.05). Sızıntısız ölçümde Deep MLP %5 gürültü altında **%76.4** (gürültüsüz %76.3), SVM **%76.8** doğruluğunu korumuştur; 1D-CNN ise %68.1'e düşer (gürültü onun normalize edilmemiş ham penceresine eklenir).
 
 ---
 
