@@ -180,6 +180,8 @@ def parse_args():
                         help="Kayıt süresi (sn). 0 ise Ctrl+C'ye kadar kesintisiz kaydeder.")
     parser.add_argument("--trials-per-angle", type=int, default=2, metavar="N",
                         help="Rehberli modda açı başına tekrar sayısı (varsayılan: 2)")
+    parser.add_argument("--trial-duration", type=float, default=5.0, metavar="SEC",
+                        help="Rehberli modda hareket başına kayıt süresi (sn; varsayılan: 5.0)")
     parser.add_argument("--guided", action="store_true",
                         help="0°, 45° ve 90° açılarında operatör kontrollü rehberli oturumu başlatır.")
     parser.add_argument("--mock", action="store_true",
@@ -210,6 +212,9 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
         ser.set_context(gesture, angle)
 
     ser.reset_input_buffer()
+    # USB-CDC tamponunda kalabilecek 1-2 eski paketi atla
+    for _ in range(3):
+        ser.readline()
     with open(csv_path, "w", encoding="utf-8") as f_out:
         f_out.write(header)
         start_time = time.time()
@@ -330,10 +335,11 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
             print(f"[UYARI] Beklenen {EXPECTED_HZ} Hz. Firmware güncel mi, satır kaybı var mı kontrol edin!")
     return record_count
 
-def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2):
+def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_duration=5.0):
     """
     0°, 45° ve 90° açı durumlarını içeren, operatör kontrollü (Enter ile tetiklenen) rehberli oturum.
     """
+    dur_label = f"{trial_duration:g}"
     print("\n" + "="*75)
     print(f"  NUADA ÇOKLU DENEK & ÇOKLU AÇI REHBERLİ KAYIT SİSTEMİ: [{subject.upper()}]")
     print("="*75)
@@ -342,7 +348,7 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2):
     print(f" • Hareketler   : {', '.join([g.upper() for g in CORE_GESTURES])}")
     print(f" • Tekrar Sayısı: Her açı için {trials_per_angle} tur")
     print(" • Kontrol      : Her harekette deneğe talimat verilip hazır olduğunda [ENTER]'a basılır.")
-    print(" • Kayıt Süresi : [ENTER]'a basıldığı an 3 saniye sabit kasılma/tutuş kaydedilir.")
+    print(f" • Kayıt Süresi : [ENTER]'a basıldığı an {dur_label} saniye sabit kasılma/tutuş kaydedilir.")
     print(" • Dinlenme     : Denek gevşer, sıradaki hareket anlatılıp hazır olunca devam edilir.")
     print(" • Sıralama     : Hareket sıraları her turda rastgele karıştırılır.")
     print("="*75)
@@ -376,14 +382,14 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2):
                 print("-"*70)
 
                 input("» Denek hareketi yaptı/hazırsa KAYIT İÇİN [ENTER]'a basınız... ")
-                print(">>> 3 SANİYELİK KAYIT ALINIYOR (Sabit tutun)...")
+                print(f">>> {dur_label} SANİYELİK KAYIT ALINIYOR (Sabit tutun)...")
 
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 folder = os.path.join(root_data_dir, subject, gesture)
                 filename = f"{gesture}_deg{angle}_trial{trial}_{ts}.csv"
                 csv_path = os.path.join(folder, filename)
 
-                record_trial(ser, csv_path, gesture=gesture, duration=3.0, 
+                record_trial(ser, csv_path, gesture=gesture, duration=trial_duration, 
                              subject=subject, angle=angle, posture="neutral", trial_idx=trial)
 
                 if current_step < total_recordings:
@@ -432,7 +438,9 @@ def main():
             subject = args.subject if args.subject else input("Lütfen denek kodunu girin (örn: s01): ").strip()
             if not subject:
                 subject = "s01"
-            run_guided_protocol(ser, subject, data_dir, trials_per_angle=args.trials_per_angle)
+            run_guided_protocol(ser, subject, data_dir,
+                                trials_per_angle=args.trials_per_angle,
+                                trial_duration=args.trial_duration)
         else:
             gesture = args.gesture.lower().strip()
             duration = args.duration

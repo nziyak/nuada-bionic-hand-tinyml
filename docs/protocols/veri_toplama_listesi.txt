@@ -105,7 +105,7 @@ E) KAYIT (kişi başı 30 kayıt)
 [ ] Ekrandaki sırayı izleyin:
        1. Kolu istenen açıya getirin, ENTER.
        2. Hareketi yaptırın, sabitlenince ENTER.
-       3. 3 saniye HİÇ BOZMADAN tutturun.
+       3. 5 saniye HİÇ BOZMADAN tutturun.
        4. Eli gevşetin, 2-3 saniye dinlenin. Sonraki harekete geçin.
 
 AÇILAR
@@ -122,7 +122,7 @@ HAREKETLER
 
 Bir kayıt bozulursa: açıyı, hareketi ve tur numarasını not edin, devam edin.
 Sonda bozuk dosyayı silip tek kayıt alın. Örnek (fist, 45 derece, 1. tur):
-         python scripts/record_live_emg.py -s s01 -g fist -a 45 -t 1 -d 3
+         python scripts/record_live_emg.py -s s01 -g fist -a 45 -t 1 -d 5
 Bu komut beklemeden kaydeder. Önce hareketi yaptırın, sonra ENTER'a basın.
 
 
