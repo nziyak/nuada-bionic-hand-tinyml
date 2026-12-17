@@ -40,10 +40,11 @@ venv.bak/
 *.tflite
 *.h5
 
-# Dataset files (large CSVs & public datasets)
+# Dataset files (temporary/unlabeled CSVs & large public datasets)
 data/*.csv
-data/**/*.csv
+data/deneme/
 data/public_emg/
+data/*.zip
 
 # Internal archives & scratch notes
 docs/archive/
