@@ -6,30 +6,28 @@ Bu belge; birden fazla denekten **4 kanal analog sEMG** ve **MPU-6050 (6 eksen I
 
 ## 1. Donanım ve Devre Bağlantı Tablosu
 
-Sistem harici simetrik güç kaynağından (UNI-T) ve ESP32-S3'ün dahili hatlarından beslenir.
+> **Hızlı Saha Özeti:** Adım adım tek sayfalık kontrol listesi için [hizli_veri_toplama_rehberi.md](hizli_veri_toplama_rehberi.md) dosyasına bakın.
 
-### A. Besleme Dağıtımı (UNI-T Güç Kaynağı → Breadboard)
-1. UNI-T CH1 ve CH2 bağımsız modda **5.00 V / 0.200 A** olarak ayarlanır.
-2. **CH1 Siyah (-)** ile **CH2 Kırmızı (+)** birbirine bağlanarak ortak **GND (0V)** yapılır.
-3. Breadboard üzerine 3 besleme hattı çekilir:
-   * **+5V Hattı (+Vs):** CH1 Kırmızı (+)
-   * **GND Hattı (0V):** Ortak GND köprüsü
-   * **-5V Hattı (-Vs):** CH2 Siyah (-)
-4. **KRİTİK ADIM (Ortak Toprak):** ESP32-S3'ün bir **GND** pini breadboard'un mavi **GND (0V)** rayına bağlanır.
+Sistem, pertinaks üzerindeki **4 Kanal sEMG & Güç Dağıtım Hub'ı** (2 x 9 V şarjlı pil ile simetrik ±9.0 V besleme ve 10 kΩ / 4.7 kΩ gerilim bölücüler) ile **ESP32-S3** (USB Type-C besleme) üzerinden çalışır.
+
+### A. Besleme Dağıtımı (2 x 9 V Pil → Pertinaks Hub)
+1. İki adet 9 V pil başlığı seri bağlanır:
+   * **Pil 1 Kırmızı (+)** → Hub **`K+` (+9.0 V)**
+   * **Pil 1 Siyah (-) + Pil 2 Kırmızı (+)** (birleşik) → Hub **`K0` (GND / 0 V)**
+   * **Pil 2 Siyah (-)** → Hub **`K-` (-9.0 V)**
+2. Her kanalın `SIG` çıkışı pertinaks üzerindeki **10 kΩ / 4.7 kΩ** gerilim bölücüden geçerek maksimum **~2.48 V** seviyesinde ESP32 soketine (`E1` - `E4`) ulaşır.
+3. **KRİTİK KURAL:** `±9.0 V` hatları ESP32'ye kesinlikle bağlanmaz. ESP32 gücü bilgisayardan **USB Type-C** ile alır ve hub ile yalnızca **`E0 ↔ GND`** üzerinden ortak toprağı paylaşır.
 
 ### B. Pin Bağlantı Şeması
 
-| Modül / Sensör | Modül Pini | Bağlanacağı Yer | Fonksiyon / Protokol |
+| Modül / Sensör | Hub / Modül Pini | Bağlanacağı Yer | Fonksiyon / Protokol |
 | :--- | :--- | :--- | :--- |
-| **EMG CH1** (FDS - Parmak Bükücü) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH1** | `SIG` | **ESP32 GPIO 1** | ADC1_CH0 (0.0 V - 3.3 V Ham Analog) |
-| **EMG CH2** (FPL - Başparmak Bükücü) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH2** | `SIG` | **ESP32 GPIO 2** | ADC1_CH1 (0.0 V - 3.3 V Ham Analog) |
-| **EMG CH3** (ED - Parmak Açıcı) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH3** | `SIG` | **ESP32 GPIO 3** | ADC1_CH2 (0.0 V - 3.3 V Ham Analog) |
-| **EMG CH4** (FCU / EI - Bilek/İşaret) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH4** | `SIG` | **ESP32 GPIO 4** | ADC1_CH3 (0.0 V - 3.3 V Ham Analog) |
-| **MPU-6050** | `VCC` | **ESP32 3V3** | 3.3V Regüle Güç |
+| **Hub Ortak Toprak** | `E0` (`GND`) | **ESP32 GND** | Ortak Referans (0 V) |
+| **EMG CH1** (FDS - Parmak Bükücü) | `E1` (bölücü çıkışı) | **ESP32 GPIO 1** | ADC1_CH0 (0.0 - 2.48 V Analog) |
+| **EMG CH2** (FPL - Başparmak Bükücü) | `E2` (bölücü çıkışı) | **ESP32 GPIO 2** | ADC1_CH1 (0.0 - 2.48 V Analog) |
+| **EMG CH3** (ED - Parmak Açıcı) | `E3` (bölücü çıkışı) | **ESP32 GPIO 3** | ADC1_CH2 (0.0 - 2.48 V Analog) |
+| **EMG CH4** (FCU / EI - Bilek/İşaret) | `E4` (bölücü çıkışı) | **ESP32 GPIO 4** | ADC1_CH3 (0.0 - 2.48 V Analog) |
+| **MPU-6050** | `VCC` | **ESP32 3V3** | 3.3 V Regüle Güç |
 | **MPU-6050** | `GND` | **ESP32 GND** | Ortak Toprak |
 | **MPU-6050** | `SDA` | **ESP32 GPIO 8** | I2C Data (400 kHz Fast-Mode) |
 | **MPU-6050** | `SCL` | **ESP32 GPIO 9** | I2C Clock (400 kHz Fast-Mode) |
