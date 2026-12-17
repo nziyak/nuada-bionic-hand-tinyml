@@ -217,6 +217,7 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
         record_count = 0
         first_esp_ms = last_esp_ms = None
         last_data_time = start_time
+        peak_e1 = peak_e2 = peak_e3 = peak_e4 = 0
 
         try:
             while True:
@@ -281,24 +282,36 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
                             first_esp_ms = esp_time_ms
                         last_esp_ms = esp_time_ms
 
-                        # Terminal görsel barı (~15 Hz)
-                        if (now - last_display_time) >= 0.066:
+                        # Son ekran yenilemesinden bu yana kanal tepe (peak) değerlerini tut
+                        # (1000 Hz darbeli EMG sinyallerinin ekranda kaçırılmaması için; CSV ham kalır)
+                        if e1 > peak_e1: peak_e1 = e1
+                        if e2 > peak_e2: peak_e2 = e2
+                        if e3 > peak_e3: peak_e3 = e3
+                        if e4 > peak_e4: peak_e4 = e4
+
+                        # Terminal görsel barı (~10 Hz, son 100 ms tepe değeri)
+                        if (now - last_display_time) >= 0.10:
                             last_display_time = now
-                            b1 = make_mini_bar(e1)
-                            b2 = make_mini_bar(e2)
-                            b3 = make_mini_bar(e3)
-                            b4 = make_mini_bar(e4)
+                            p1_v = (peak_e1 * 3.3) / 4095.0
+                            p2_v = (peak_e2 * 3.3) / 4095.0
+                            p3_v = (peak_e3 * 3.3) / 4095.0
+                            p4_v = (peak_e4 * 3.3) / 4095.0
+                            b1 = make_mini_bar(peak_e1, max_val=3100)
+                            b2 = make_mini_bar(peak_e2, max_val=3100)
+                            b3 = make_mini_bar(peak_e3, max_val=3100)
+                            b4 = make_mini_bar(peak_e4, max_val=3100)
                             dur_str = f"{duration:4.1f}s" if duration > 0 else " CANLI "
                             disp = (
                                 f"\r[{elapsed:4.1f}s/{dur_str}] "
-                                f"CH1:{b1} {e1_v:.2f}V | "
-                                f"CH2:{b2} {e2_v:.2f}V | "
-                                f"CH3:{b3} {e3_v:.2f}V | "
-                                f"CH4:{b4} {e4_v:.2f}V | "
+                                f"CH1:{b1} {p1_v:.2f}V | "
+                                f"CH2:{b2} {p2_v:.2f}V | "
+                                f"CH3:{b3} {p3_v:.2f}V | "
+                                f"CH4:{b4} {p4_v:.2f}V | "
                                 f"IMU:({ax_g:+4.1f},{ay_g:+4.1f},{az_g:+4.1f})g"
                             )
                             sys.stdout.write(disp)
                             sys.stdout.flush()
+                            peak_e1 = peak_e2 = peak_e3 = peak_e4 = 0
 
                         if duration > 0 and elapsed >= duration:
                             break
