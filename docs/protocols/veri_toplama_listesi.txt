@@ -46,7 +46,7 @@ KIRMIZI      = referans
 SARI / YEŞİL = kas uçları
 
 Her kasta iki ped olur: kol boyunca alt alta, merkezleri 2 cm arayla.
-Sarı dirsek tarafına, yeşil bilek tarafına. Herkeste aynı yapın.
+Yeşil dirsek tarafına, sarı bilek tarafına. Herkeste aynı yapın.
 
 Avuç içi yukarı baksın. "İç yüz" avuç tarafı, "dış yüz" elin sırtı tarafıdır.
 
