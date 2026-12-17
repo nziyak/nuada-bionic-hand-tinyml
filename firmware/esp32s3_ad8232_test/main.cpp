@@ -6,8 +6,8 @@
 // Microcontroller: ESP32-S3 DevKitC-1
 // ADC Channels   : ADC1 (GPIO 1, 2, 3, 4) - Wi-Fi Bağımsız Donanımsal ADC
 // IMU (MPU6050)  : I2C (SDA: GPIO 8, SCL: GPIO 9 @ 400 kHz Fast-Mode)
-// Sampling Rate  : 100 Hz (Her 10 ms'de eş zamanlı 10 öznitelik)
-// Baud Rate      : 115200 (veya 230400 / 921600)
+// Sampling Rate  : EMG 1000 Hz, IMU 100 Hz (aradaki satırlarda son IMU değeri tekrarlanır)
+// Seri Hat       : Dahili USB (CDC). Kartın "USB" yazan Type-C portunu kullanın; baud önemsizdir.
 // ==============================================================================
 
 // --- EMG PİN TANIMLARI ---
@@ -26,8 +26,9 @@
 #define RGB_BUILTIN 48
 #endif
 
-// Zamanlama Değişkenleri (100 Hz = 10.000 µs)
-const unsigned long SAMPLE_INTERVAL_US = 10000; 
+// Zamanlama Değişkenleri (1000 Hz = 1.000 µs)
+const unsigned long SAMPLE_INTERVAL_US = 1000;
+const uint8_t IMU_DIVIDER = 10; // IMU her 10 örnekte bir okunur (100 Hz)
 unsigned long lastSampleTime = 0;
 bool mpuAvailable = false;
 
@@ -85,6 +86,7 @@ void readMPU6050(int16_t &ax, int16_t &ay, int16_t &az, int16_t &gx, int16_t &gy
 }
 
 void setup() {
+  Serial.setTxBufferSize(8192); // 1000 satır/sn için; begin()'den önce çağrılmalı
   Serial.begin(115200);
   delay(1000);
 
@@ -104,7 +106,7 @@ void setup() {
   Serial.println("=======================================================");
   Serial.println("Kanal Haritası: ADC1 [GPIO 1, 2, 3, 4]");
   Serial.println("IMU Arayüzü   : I2C [SDA: GPIO 8, SCL: GPIO 9]");
-  Serial.println("Örnekleme Hızı: 100 Hz (10 ms eş zamanlı paket)");
+  Serial.println("Örnekleme Hızı: EMG 1000 Hz, IMU 100 Hz");
   Serial.println("Paket Formatı : DATA,time_ms,e1,e2,e3,e4,ax,ay,az,gx,gy,gz");
   Serial.println("-------------------------------------------------------");
 
@@ -122,46 +124,30 @@ void setup() {
 }
 
 void loop() {
+  static int16_t ax = 0, ay = 0, az = 0, gx = 0, gy = 0, gz = 0;
+  static uint8_t imuCounter = 0;
+
   unsigned long now = micros();
+  if (now - lastSampleTime < SAMPLE_INTERVAL_US) return;
 
-  // 100 Hz Hassas Eş Zamanlı Örnekleme (Her 10.000 µs = 10 ms)
-  if (now - lastSampleTime >= SAMPLE_INTERVAL_US) {
-    lastSampleTime = now;
-    unsigned long timeMs = millis();
+  // Sabit adımla ilerle (gecikme birikmesin); 20 ms'den fazla geri kalındıysa yeniden hizala
+  lastSampleTime += SAMPLE_INTERVAL_US;
+  if (now - lastSampleTime > 20000) lastSampleTime = now;
+  unsigned long timeMs = millis();
 
-    // 1. Dört Analog EMG Kanalını Sırayla Oku (Toplam süre: ~80 µs)
-    int emg1 = analogRead(EMG1_PIN);
-    int emg2 = analogRead(EMG2_PIN);
-    int emg3 = analogRead(EMG3_PIN);
-    int emg4 = analogRead(EMG4_PIN);
+  // 1. Dört EMG kanalı (1000 Hz)
+  int emg1 = analogRead(EMG1_PIN);
+  int emg2 = analogRead(EMG2_PIN);
+  int emg3 = analogRead(EMG3_PIN);
+  int emg4 = analogRead(EMG4_PIN);
 
-    // 2. MPU-6050 IMU Verilerini Oku (~350 µs)
-    int16_t ax, ay, az, gx, gy, gz;
-    readMPU6050(ax, ay, az, gx, gy, gz);
+  // 2. IMU (100 Hz)
+  if (imuCounter == 0) readMPU6050(ax, ay, az, gx, gy, gz);
+  if (++imuCounter >= IMU_DIVIDER) imuCounter = 0;
 
-    // 3. Eş Zamanlı Tek Satır Veri Paketi Bas
-    // Format: DATA,time_ms,emg1,emg2,emg3,emg4,ax,ay,az,gx,gy,gz
-    Serial.print("DATA,");
-    Serial.print(timeMs);
-    Serial.print(",");
-    Serial.print(emg1);
-    Serial.print(",");
-    Serial.print(emg2);
-    Serial.print(",");
-    Serial.print(emg3);
-    Serial.print(",");
-    Serial.print(emg4);
-    Serial.print(",");
-    Serial.print(ax);
-    Serial.print(",");
-    Serial.print(ay);
-    Serial.print(",");
-    Serial.print(az);
-    Serial.print(",");
-    Serial.print(gx);
-    Serial.print(",");
-    Serial.print(gy);
-    Serial.print(",");
-    Serial.println(gz);
-  }
+  // 3. Tek satır paket: DATA,time_ms,emg1,emg2,emg3,emg4,ax,ay,az,gx,gy,gz
+  char line[112];
+  int len = snprintf(line, sizeof(line), "DATA,%lu,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+                     timeMs, emg1, emg2, emg3, emg4, ax, ay, az, gx, gy, gz);
+  Serial.write((const uint8_t *)line, len);
 }

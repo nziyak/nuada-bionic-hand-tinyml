@@ -9,17 +9,18 @@ and logs raw labeled datasets for TinyML training. Includes --mock mode for test
 import os
 import sys
 import time
-import glob
 import random
 import argparse
 from datetime import datetime
 
 try:
     import serial
+    from serial.tools import list_ports
 except ImportError:
     serial = None
 
 # Sabitler
+EXPECTED_HZ = 1000     # Firmware EMG örnekleme hızı
 ACCEL_SCALE = 8192.0  # LSB / g (±4g)
 GYRO_SCALE = 65.5     # LSB / (deg/s) (±500 dps)
 CORE_GESTURES = ["rest", "fist", "open_hand", "pinch", "point"]
@@ -41,7 +42,8 @@ GESTURE_DESCRIPTIONS = {
 class MockSerialDevice:
     """ESP32 donanımı bağlı değilken gerçekçi sentetik EMG ve IMU verisi üretir."""
     def __init__(self):
-        self.start_ms = time.time() * 1000
+        self.start = time.perf_counter()
+        self.count = 0
         self.current_gesture = "rest"
         self.current_angle = 0
 
@@ -50,11 +52,15 @@ class MockSerialDevice:
         self.current_angle = angle
 
     def reset_input_buffer(self):
-        pass
+        # Operatör beklerken geçen süreyi atla
+        self.start = time.perf_counter() - self.count / EXPECTED_HZ
 
     def readline(self):
-        time.sleep(0.01)  # 100 Hz simülasyonu (10 ms)
-        now_ms = int(time.time() * 1000 - self.start_ms)
+        self.count += 1  # 1000 Hz simülasyonu: örnek başına 1 ms
+        now_ms = self.count
+        ahead = self.start + self.count / EXPECTED_HZ - time.perf_counter()
+        if ahead > 0:
+            time.sleep(ahead)
         g = self.current_gesture
         ang = self.current_angle
 
@@ -116,12 +122,40 @@ class MockSerialDevice:
     def close(self):
         pass
 
+class BufferedSerial:
+    """1000 satır/sn için toplu okuma (pyserial readline() bayt bayt okur, yetişmeyebilir)."""
+    def __init__(self, ser):
+        self.ser = ser
+        self.buf = bytearray()
+
+    def reset_input_buffer(self):
+        self.ser.reset_input_buffer()
+        self.buf.clear()
+
+    def readline(self):
+        while True:
+            end = self.buf.find(b"\n")
+            if end >= 0:
+                line = bytes(self.buf[:end + 1])
+                del self.buf[:end + 1]
+                return line
+            chunk = self.ser.read(max(1, self.ser.in_waiting))
+            if not chunk:
+                return b""  # zaman aşımı
+            self.buf += chunk
+
+    def close(self):
+        self.ser.close()
+
 def find_serial_port():
-    """Detect common ESP32 serial ports on Linux."""
-    ports = glob.glob("/dev/ttyACM*") + glob.glob("/dev/ttyUSB*")
-    if not ports:
+    """ESP32 portunu Linux, Windows ve macOS'ta USB üretici kimliğinden bulur."""
+    if serial is None:
         return None
-    return sorted(ports)[0]
+    # Espressif dahili USB, CP210x, CH34x, FTDI (öncelik sırasıyla)
+    vids = [0x303A, 0x10C4, 0x1A86, 0x0403]
+    ports = [p for p in list_ports.comports() if p.vid in vids]
+    ports.sort(key=lambda p: (vids.index(p.vid), p.device))
+    return ports[0].device if ports else None
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -129,7 +163,7 @@ def parse_args():
         formatter_class=lambda prog: argparse.HelpFormatter(prog, max_help_position=36)
     )
     parser.add_argument("port", nargs="?", default=None,
-                        help="Seri port (/dev/ttyACM0). Belirtilmezse otomatik bulunur.")
+                        help="Seri port (örn: COM9 veya /dev/ttyACM0). Belirtilmezse otomatik bulunur.")
     parser.add_argument("-b", "--baud", type=int, default=115200, metavar="BAUD",
                         help="Baud rate (varsayılan: 115200)")
     parser.add_argument("-s", "--subject", type=str, default=None, metavar="ID",
@@ -181,11 +215,16 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
         start_time = time.time()
         last_display_time = 0
         record_count = 0
+        first_esp_ms = last_esp_ms = None
+        last_data_time = start_time
 
         try:
             while True:
                 line = ser.readline().decode("utf-8", errors="replace").strip()
                 if not line:
+                    if time.time() - last_data_time > 3:
+                        print("\n[UYARI] 3 saniyedir veri gelmiyor. USB kablosunu ve portu kontrol edin (Ctrl+C ile çıkış).")
+                        last_data_time = time.time()
                     continue
 
                 if not line.startswith("DATA,"):
@@ -237,6 +276,10 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
                             f"{gesture},{angle},{posture},{subject},{trial_idx}\n"
                         )
                         record_count += 1
+                        last_data_time = now
+                        if first_esp_ms is None:
+                            first_esp_ms = esp_time_ms
+                        last_esp_ms = esp_time_ms
 
                         # Terminal görsel barı (~15 Hz)
                         if (now - last_display_time) >= 0.066:
@@ -267,6 +310,11 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
             print("\n[BİLGİ] Kayıt durduruldu (Ctrl+C).")
 
     print(f"\n[OK] {record_count} satır kaydedildi -> {csv_path}")
+    if record_count > 1 and last_esp_ms > first_esp_ms:
+        hz = (record_count - 1) * 1000 / (last_esp_ms - first_esp_ms)
+        print(f"     Ölçülen örnekleme hızı: {hz:.0f} Hz")
+        if hz < EXPECTED_HZ * 0.95:
+            print(f"[UYARI] Beklenen {EXPECTED_HZ} Hz. Firmware güncel mi, satır kaybı var mı kontrol edin!")
     return record_count
 
 def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2):
@@ -348,22 +396,22 @@ def main():
         print("\n[BİLGİ] Mock modu: Sentetik EMG ve IMU sinyalleri üretiliyor.")
         ser = MockSerialDevice()
     else:
-        if not port:
-            print("[HATA] ESP32 seri portu bulunamadı (/dev/ttyACM* veya /dev/ttyUSB* yok).")
-            print("İpucu: Donanım bağlı değilken arayüzü ve akışı görmek için '--mock' parametresini kullanabilirsiniz:")
-            print("       python3 scripts/record_live_emg.py --mock --guided\n")
-            sys.exit(1)
-
         if serial is None:
             print("[HATA] pyserial kütüphanesi bulunamadı. 'pip install pyserial' çalıştırınız.")
             sys.exit(1)
 
+        if not port:
+            print("[HATA] ESP32 seri portu bulunamadı. Portu elle verebilirsiniz (örn: COM9 veya /dev/ttyACM0).")
+            print("İpucu: Donanım bağlı değilken arayüzü ve akışı görmek için '--mock' parametresini kullanabilirsiniz:")
+            print("       python3 scripts/record_live_emg.py --mock --guided\n")
+            sys.exit(1)
+
         try:
-            ser = serial.Serial(port, baudrate, timeout=1.0)
+            ser = BufferedSerial(serial.Serial(port, baudrate, timeout=1.0))
             time.sleep(1.0) # ESP32 açılış beklemesi
         except Exception as e:
             print(f"[HATA] Seri porta bağlanılamadı ({port}): {e}")
-            print("İpucu: 'sudo chmod 666 /dev/ttyACM0' çalıştırınız.")
+            print(f"İpucu: Portu kullanan başka program (seri monitör) varsa kapatın. Linux'ta: sudo chmod 666 {port}")
             sys.exit(1)
 
     try:

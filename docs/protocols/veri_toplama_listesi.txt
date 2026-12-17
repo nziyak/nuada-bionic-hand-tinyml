@@ -1,0 +1,145 @@
+NUADA - VERİ TOPLAMA LİSTESİ
+============================
+
+Komutların hepsi proje ana klasöründe çalıştırılır.
+Windows'ta "python", Linux'ta "python3" yazın.
+
+
+A) BİR KEZ YAPILACAKLAR
+-----------------------
+[ ] 1. Kodu alın:
+         git fetch
+         git switch feat/classical-ml
+         git pull
+
+[ ] 2. Gerekli kütüphaneyi kurun:
+         python -m pip install pyserial
+
+[ ] 3. ESP32'ye yeni firmware'i yükleyin (1000 Hz sürümü):
+         pio run -d firmware/esp32s3_ad8232_test -t upload
+       "pio" bulunamazsa başına tam yolunu yazın.
+
+[ ] 4. Piller çıkık, ESP bağlı değilken multimetreyle ölçün:
+         E1, E2, E3, E4 ile E0 arası = yaklaşık 4.7 kOhm
+       20 kOhm civarı çıkarsa DURUN, ESP'yi bağlamayın.
+
+
+B) CİHAZI HAZIRLAMA
+-------------------
+[ ] 1. Laptopu ŞARJDAN ÇIKARIN. Elektrotlar koldayken hiç takmayın.
+[ ] 2. Kabloları kontrol edin:
+         E0 -> GND       E1 -> GPIO 1    E2 -> GPIO 2
+         E3 -> GPIO 3    E4 -> GPIO 4
+         MPU: VCC -> 3V3   GND -> GND   SDA -> GPIO 8   SCL -> GPIO 9
+[ ] 3. İki 9V pili takın.
+[ ] 4. ESP32'yi "USB" yazan Type-C portundan laptopa bağlayın.
+         LED yeşil = hazır
+         LED sarı  = MPU bulunamadı, SDA/SCL kablolarına bakın
+
+
+C) ELEKTROTLAR (toplam 9 ped)
+-----------------------------
+[ ] Kolu alkollü mendille silin, kurumasını bekleyin.
+[ ] Ped kuruysa ortasına mercimek kadar jel sürün. Jel yandaki pede taşmasın.
+
+KIRMIZI      = referans
+SARI / YEŞİL = kas uçları
+
+Her kasta iki ped olur: kol boyunca alt alta, merkezleri 2 cm arayla.
+Sarı dirsek tarafına, yeşil bilek tarafına. Herkeste aynı yapın.
+
+Avuç içi yukarı baksın. "İç yüz" avuç tarafı, "dış yüz" elin sırtı tarafıdır.
+
+CH1 - Parmak bükücü (FDS) - yumruk
+   Yer : İç yüzün ortası, dirsek ile bileğin tam arası.
+   Bul : Yumruk sıkın, ortada kabaran yer.
+
+CH2 - Başparmak bükücü (FPL) - pinch
+   Yer : İç yüz, başparmak tarafı, bileğin 7-8 cm yukarısı.
+   Bul : Yalnızca başparmağın ucunu bükün, altta kıpırdayan yer.
+
+CH3 - Parmak açıcı (ED) - el açma
+   Yer : Dış yüzün ortası, dirseğin 7-8 cm aşağısı.
+   Bul : Parmakları gergin açın, sertleşen yer.
+
+CH4 - Bilek bükücü (FCU) - serçe parmak tarafı
+   Yer : İç yüzün serçe parmak kenarı, dirseğin 7-8 cm aşağısı.
+   Bul : Bileği serçe parmağa doğru bükün, kenarda sertleşen yer.
+   Not : CH4'te herkeste FCU kullanın, EI kullanmayın.
+
+REFERANS - 1 ped
+   Yer : Dirseğin arkasındaki sert kemik çıkıntısı.
+   Tak : YALNIZCA CH1'in kırmızı ucu.
+   Diğer 3 kırmızı ucu ayrı ayrı bantlayın, boşta kalsın.
+
+[ ] MPU'yu ön kola sabitleyin. Herkeste aynı yerde ve aynı yönde olsun.
+[ ] Kabloları kola bantlayın, sallanmasın.
+
+
+D) SİNYAL KONTROLÜ
+------------------
+[ ] Çalıştırın:
+         python scripts/record_live_emg.py
+
+       Port bulunamazsa elle yazın:
+         python scripts/record_live_emg.py COM9            (Windows)
+         python scripts/record_live_emg.py /dev/ttyACM0    (Linux)
+
+[ ] El gevşekken değerler düşük kalmalı.
+[ ] Yumruk yapınca           CH1 artmalı
+[ ] Başparmak ucu bükülünce  CH2 artmalı
+[ ] Parmaklar açılınca       CH3 artmalı
+[ ] Bilek serçeye bükülünce  CH4 artmalı
+    (Diğer kanallar da biraz oynayabilir, normal.)
+[ ] Ctrl + C ile kapatın.
+[ ] Ekranda "Ölçülen örnekleme hızı: 1000 Hz" civarı yazmalı.
+    Düşük hız uyarısı varsa kayda başlamayın.
+
+
+E) KAYIT (kişi başı 30 kayıt)
+-----------------------------
+[ ] Her kişiye ayrı kod verin: s01, s02, s03...
+[ ] Başlatın:
+         python scripts/record_live_emg.py --guided -s s01
+
+[ ] Ekrandaki sırayı izleyin:
+       1. Kolu istenen açıya getirin, ENTER.
+       2. Hareketi yaptırın, sabitlenince ENTER.
+       3. 3 saniye HİÇ BOZMADAN tutturun.
+       4. Eli gevşetin, 2-3 saniye dinlenin. Sonraki harekete geçin.
+
+AÇILAR
+   0     Ön kol masada düz
+   45    Ön kol yarı eğik
+   90    Ön kol dik, el tavana bakıyor
+
+HAREKETLER
+   REST        El tamamen gevşek
+   FIST        Yumruk
+   OPEN_HAND   Parmaklar gergin açık
+   PINCH       Başparmak ve işaret parmağı ucu birbirine bastırılı
+   POINT       İşaret parmağı uzatılmış, diğerleri kapalı
+
+Bir kayıt bozulursa: açıyı, hareketi ve tur numarasını not edin, devam edin.
+Sonda bozuk dosyayı silip tek kayıt alın. Örnek (fist, 45 derece, 1. tur):
+         python scripts/record_live_emg.py -s s01 -g fist -a 45 -t 1 -d 3
+Bu komut beklemeden kaydeder. Önce hareketi yaptırın, sonra ENTER'a basın.
+
+
+F) BİTİNCE
+----------
+[ ] data/s01 klasöründe toplam 30 CSV olduğunu kontrol edin:
+         Windows:  (Get-ChildItem data\s01 -Recurse -Filter *.csv).Count
+         Linux:    ls data/s01/*/*.csv | wc -l
+[ ] data klasörünü yedekleyin.
+[ ] Pedleri sökün, kolu temizleyin.
+[ ] Yeni kişi yoksa İKİ PİLİ DE ÇIKARIN.
+
+
+SORUN ÇIKARSA
+-------------
+Port bulunamadı     Kablo veri kablosu mu? "USB" yazan porta mı takılı?
+Linux izin hatası   sudo chmod 666 /dev/ttyACM0
+4 kanal da bozuk    Dirsekteki kırmızı uç çıkmış olabilir.
+Tek kanal bozuk     O kanalın pedlerine ve jakına bakın.
+Sinyal çok zayıf    Cildi tekrar silin, pedi yenileyin, kası tekrar bulun.
