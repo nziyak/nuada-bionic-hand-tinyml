@@ -72,6 +72,41 @@ point     [   8    40     3    10   539 ]
 
 ---
 
-## 3. Yorum ve Sonraki Adım
-* Bu sonuç **kişi içi (within-subject)** doğrulamadır: Donanımın, Ag/AgCl ped temasının, `1000 Hz` örneklemenin ve `CH1-CH4` kas yerleşiminin 5 hareketi temiz biçimde ayırabildiğini doğrular.
+## 3. Gerçek ESP32-S3 Üzerinde Donanım-İçi (HIL) Canlı Çıkarım Testi
+
+* **Donanım:** ESP32-S3 DevKitC-1 (`240 MHz Xtensa LX7`, `/dev/ttyACM0`)
+* **Firmware:** [firmware/esp32s3_hil_benchmark/main.cpp](../../firmware/esp32s3_hil_benchmark/main.cpp) (`nuada_mlp_model.h` `13.8 KB` + `nuada_svm_model.h` `2.8 KB` INT8 aynı anda yüklü — toplam `%6.7` RAM, `%8.4` Flash)
+* **Test Yöntemi:** Yalnızca `s01` **Trial 1** ile eğitilen modeller ESP32-S3'e yüklendi; hiç görmediği **Trial 2**'nin `1.498` adet ham `200 ms` (`1000 Hz`) penceresi PC'den USB ile ESP32'ye akıtılarak **19 öznitelik çıkarımı + model çıkarımı %100 çip içinde** çalıştırıldı ([scripts/hil_replay_esp32.py](../../scripts/hil_replay_esp32.py)).
+
+| Metrik (ESP32-S3 Çip İçi Ölçüm — `1.498` Görülmemiş Pencere) | MLP (`19→64→32→5`, FP32) | SVM (`RBF`, INT8, 95 SV) |
+| :--- | :---: | :---: |
+| **Çip İçi Doğruluk (Unseen Trial 2)** | **`%96.80`** | **`%96.60`** |
+| **Model Flash Boyutu** | `13.8 KB` | `2.8 KB` |
+| **19-Feature Çıkarım Süresi (ort / maks)** | `0.111 ms` / `0.130 ms` | `0.111 ms` / `0.130 ms` |
+| **Model Çıkarım Süresi (ort)** | `0.128 ms` (`128.2 µs`) | `0.220 ms` (`219.8 µs`) |
+| **TOPLAM Çip İçi Süre (ort / p99)** | **`0.239 ms`** / `0.245 ms` | **`0.331 ms`** / `0.339 ms` |
+| **50 ms Gerçek Zamanlı Bütçe Kullanımı** | **`%0.48`** | **`%0.66`** |
+
+```text
+ESP32-S3 MLP Confusion Matrix (Unseen Trial 2):
+            rest  fist open_ pinch point
+rest         300     0     0     0     0
+fist           6   264     0     0    29
+open_hand      0     0   299     0     0
+pinch          2     0     0   297     1
+point          8     0     0     2   290
+
+ESP32-S3 INT8 SVM Confusion Matrix (Unseen Trial 2):
+            rest  fist open_ pinch point
+rest         300     0     0     0     0
+fist           2   270     0     0    27
+open_hand      0     0   298     0     1
+pinch          2     0     0   297     1
+point          7     0     0    11   282
+```
+
+---
+
+## 4. Yorum ve Sonraki Adım
+* Bu sonuç **kişi içi (within-subject)** doğrulamadır: Donanımın, Ag/AgCl ped temasının, `1000 Hz` örneklemenin ve `CH1-CH4` kas yerleşiminin 5 hareketi temiz biçimde ayırabildiğini, ayrıca ESP32-S3'ün toplam **`0.24 - 0.33 ms`** içinde (50 ms bütçesinin `%1`'inden azı) uçtan uca çıkarım yapabildiğini doğrular.
 * Yeni kişilere genelleme başarısı (cross-subject), `s02` – `s15` kayıtları toplandıktan sonra **LOSO (Leave-One-Subject-Out)** ile ölçülecektir.
