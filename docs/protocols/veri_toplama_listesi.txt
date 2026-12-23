@@ -96,34 +96,27 @@ D) SİNYAL KONTROLÜ
     Düşük hız uyarısı varsa kayda başlamayın.
 
 
-E) KAYIT (kişi başı 30 kayıt)
------------------------------
-[ ] Her kişiye ayrı kod verin: s01, s02, s03...
-[ ] Başlatın:
-         python scripts/record_live_emg.py --guided -s s01
+E) KAYIT AKIŞI (kişi başı 30 kayıt, ~5-6 dk)
+-------------------------------------------
+[ ] Her kişiye sırayla kod verin: s01, s02, s03...
+[ ] Rehberli kaydı başlatın:
+         python scripts/record_live_emg.py --guided -s s02
 
-[ ] Ekrandaki sırayı izleyin:
-       1. Kolu istenen açıya getirin, ENTER.
-       2. Hareketi yaptırın, sabitlenince ENTER.
-       3. 5 saniye HİÇ BOZMADAN tutturun.
-       4. Eli gevşetin, 2-3 saniye dinlenin. Sonraki harekete geçin.
+[ ] Script her açıda (0 -> 45 -> 90) 2 tur aldırır; akış her adımda aynıdır:
+       1. Kolu ekrandaki açıya getirin (0 düz / 45 yarı eğik / 90 dik) -> ENTER.
+       2. Ekrandaki hareketi yaptırın, kasılma sabitlenince -> ENTER.
+            - Tur 1: ORTA EFOR (rahat/doğal tutuş, bardak tutar gibi, ~%50)
+            - Tur 2: GÜÇLÜ EFOR (sıkı tutuş, ~%80-90)
+            - REST hareketinde her iki turda da el tamamen gevşektir.
+       3. 5 saniye hiç bozmadan tutturun (script otomatik bitirir).
+       4. Eli gevşetip 2-3 saniye dinlenin, sonraki harekete geçin.
 
-AÇILAR
-   0     Ön kol masada düz
-   45    Ön kol yarı eğik
-   90    Ön kol dik, el tavana bakıyor
+    Hareketler: REST (gevşek) | FIST (yumruk) | OPEN_HAND (parmaklar gergin açık)
+                PINCH (başparmak + işaret ucu bastırılı) | POINT (sadece işaret açık)
 
-HAREKETLER
-   REST        El tamamen gevşek
-   FIST        Yumruk
-   OPEN_HAND   Parmaklar gergin açık
-   PINCH       Başparmak ve işaret parmağı ucu birbirine bastırılı
-   POINT       İşaret parmağı uzatılmış, diğerleri kapalı
-
-Bir kayıt bozulursa: açıyı, hareketi ve tur numarasını not edin, devam edin.
-Sonda bozuk dosyayı silip tek kayıt alın. Örnek (fist, 45 derece, 1. tur):
-         python scripts/record_live_emg.py -s s01 -g fist -a 45 -t 1 -d 5
-Bu komut beklemeden kaydeder. Önce hareketi yaptırın, sonra ENTER'a basın.
+[ ] Kayıt bozulursa durmayın; açıyı, hareketi ve turu not alıp sonda tek kayıtla yenileyin:
+         python scripts/record_live_emg.py -s s02 -g fist -a 45 -t 1 -d 5
+    (Önce hareketi yaptırın, sonra komutu çalıştırın; beklemeden kaydeder.)
 
 
 F) BİTİNCE

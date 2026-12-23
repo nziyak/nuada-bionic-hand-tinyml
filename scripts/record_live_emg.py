@@ -346,11 +346,9 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
     print("Operatör Kontrollü Protokol:")
     print(" • Açılar       : 0° (Yatay), 45° (Yarı Eğik), 90° (Dikey / Dik)")
     print(f" • Hareketler   : {', '.join([g.upper() for g in CORE_GESTURES])}")
-    print(f" • Tekrar Sayısı: Her açı için {trials_per_angle} tur")
-    print(" • Kontrol      : Her harekette deneğe talimat verilip hazır olduğunda [ENTER]'a basılır.")
-    print(f" • Kayıt Süresi : [ENTER]'a basıldığı an {dur_label} saniye sabit kasılma/tutuş kaydedilir.")
-    print(" • Dinlenme     : Denek gevşer, sıradaki hareket anlatılıp hazır olunca devam edilir.")
-    print(" • Sıralama     : Hareket sıraları her turda rastgele karıştırılır.")
+    print(f" • Tekrar / Efor: Her açıda {trials_per_angle} tur (Tur 1: Orta / rahat efor, Tur 2: Güçlü / sıkı efor)")
+    print(f" • Kayıt Akışı  : Pozisyon + hareket sabitlenince [ENTER] -> {dur_label} sn kayıt -> gevşe/dinlen.")
+    print(" • Sıralama     : Aktif hareketler her turda rastgele karıştırılır.")
     print("="*75)
 
     total_recordings = len(TARGET_ANGLES) * trials_per_angle * len(CORE_GESTURES)
@@ -371,13 +369,20 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
             random.shuffle(active_gestures)
             round_gestures = ["rest"] + active_gestures
 
-            print(f"\n--- Açı: {angle}° | Tur / Deneme: {trial}/{trials_per_angle} ---")
+            if trials_per_angle >= 2:
+                effort_tag = "ORTA EFOR (~%50, rahat tutuş)" if trial == 1 else "GÜÇLÜ EFOR (~%80-90, sıkı tutuş)"
+            else:
+                effort_tag = "DOĞAL / NET TUTUŞ"
+
+            print(f"\n--- Açı: {angle}° | Tur: {trial}/{trials_per_angle} | {effort_tag} ---")
 
             for gesture in round_gestures:
                 current_step += 1
                 g_desc = GESTURE_DESCRIPTIONS.get(gesture, "")
+                step_effort = "EL TAMAMEN GEVŞEK" if gesture == "rest" else effort_tag
                 print("\n" + "-"*70)
-                print(f"[{current_step}/{total_recordings}] Açı: {angle}° | SIRADAKİ HAREKET: >>> {gesture.upper()} <<<")
+                print(f"[{current_step}/{total_recordings}] Açı: {angle}° | Tur {trial}/{trials_per_angle} | >>> {gesture.upper()} <<<")
+                print(f"Efor   : {step_effort}")
                 print(f"Talimat: {g_desc}")
                 print("-"*70)
 
