@@ -5,6 +5,7 @@
   "description": "Fully virtual 3-finger bionic hand simulation (Three.js + TypeScript + Vite). No hardware control.",
   "type": "module",
   "scripts": {
+    "replay": "node tools/replay.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
