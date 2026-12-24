@@ -162,7 +162,14 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
         except Exception as e:
             continue
 
-        subject_id = os.path.basename(os.path.dirname(fpath))
+        # NUADA: session and gesture folders are not participant IDs.
+        if "subject" in df.columns:
+            ids = df["subject"].dropna().unique()
+            if len(ids) != 1:
+                raise ValueError(f"Invalid subject column: {fpath}")
+            subject_id = str(ids[0])
+        else:
+            subject_id = os.path.basename(os.path.dirname(fpath))
 
         # Sütun kontrolü (emg1..emg4, channel1..channel4, ax, ay, az, label/class)
         emg_cols = [c for c in df.columns if any(k in c.lower() for k in ["emg", "ch", "channel"])][:4]
@@ -179,6 +186,20 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
 
         raw_imu = df[imu_cols].values if len(imu_cols) == 3 else np.zeros((len(df), 3), dtype=np.float32)
         raw_labels = df[label_cols[0]].values
+
+        if {"gesture_label", "esp_time_ms", "subject"}.issubset(df.columns):
+            # Guided 1 kHz recordings: 200 ms windows, 50 ms stride.
+            # Keep the existing 20-step model input by averaging 10 ms blocks.
+            labels = {"rest": 0, "fist": 1, "pinch": 2, "open_hand": 3, "point": 4}
+            gesture = raw_labels[0]
+            if gesture not in labels or not np.all(raw_labels == gesture):
+                raise ValueError(f"Invalid gesture: {fpath}")
+            for i in range(0, len(df) - 199, 50):
+                all_emg_windows.append(raw_emg[i:i+200].reshape(20, 10, 4).mean(axis=1))
+                all_imu_windows.append(raw_imu[i:i+200].reshape(20, 10, 3).mean(axis=1))
+                all_labels.append(labels[gesture])
+                all_subjects.append(subject_id)
+            continue
 
         # UCI sEMG Benchmark tespiti ve doğru sınıf eşlemesi:
         # UCI formatında: 0=İşaretsiz/geçiş, 1=Dinlenme, 2=Yumruk, 3=Bilek Flexion, 4=Bilek Extension, 5=Radyal Sapma
