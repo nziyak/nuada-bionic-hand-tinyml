@@ -194,7 +194,12 @@ def parse_args():
                         help="3 saniye veri akışını kontrol et, kalıcı kayıt oluşturma.")
     parser.add_argument("--session", type=int, default=1, metavar="N",
                         help="Oturum numarası (varsayılan 1, örn. --session 02)")
+    parser.add_argument("--only", nargs=2, type=int, metavar=("ANGLE", "TRIAL"),
+                        help="Guided: record only one angle and trial, e.g. --only 90 1")
     args = parser.parse_args()
+    if args.only and (not args.guided or args.only[0] not in TARGET_ANGLES
+                      or not 1 <= args.only[1] <= args.trials_per_angle):
+        parser.error("--only requires --guided, angle 0/45/90 and a valid trial")
     if args.session < 1:
         parser.error("--session >= 1")
     if args.guided and (args.trials_per_angle < 1 or not 0 < args.trial_duration < float("inf")):
@@ -349,7 +354,7 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
             print(f"[UYARI] Beklenen {EXPECTED_HZ} Hz. Firmware güncel mi, satır kaybı var mı kontrol edin!")
     return record_count
 
-def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_duration=5.0, session=1):
+def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_duration=5.0, session=1, only=None):
     """
     0°, 45° ve 90° açı durumlarını içeren, operatör kontrollü (Enter ile tetiklenen) rehberli oturum.
     """
@@ -360,7 +365,9 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
     print(f"  NUADA ÇOKLU DENEK & ÇOKLU AÇI REHBERLİ KAYIT SİSTEMİ: [{subject.upper()}]")
     print("="*75)
     print("Operatör Kontrollü Protokol:")
-    print(" • Açılar       : 0° (Yatay), 45° (Yarı Eğik), 90° (Dikey / Dik)")
+    angles = [only[0]] if only else TARGET_ANGLES
+    trials = [only[1]] if only else range(1, trials_per_angle + 1)
+    print(" • Açılar:", angles)
     print(f" • Hareketler   : {', '.join([g.upper() for g in CORE_GESTURES])}")
     labels = {"moderate": "RAHAT EFOR", "strong": "GÜÇLÜ EFOR",
               "natural": "DOĞAL EFOR", "none": "DİNLENME (eli tamamen gevşet)"}
@@ -369,13 +376,13 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
     if trials_per_angle == 1:
         order = ["natural"]
     plan = [order[i % len(order)] for i in range(trials_per_angle)]
-    print(" • Her açıda efor sırası (rest hariç):", " -> ".join(labels[e] for e in plan))
+    print(" • Her açıda efor sırası (rest hariç):", " -> ".join(labels[plan[t-1]] for t in trials))
     print(f" • Kayıt Akışı  : Pozisyon + hareket sabitlenince [ENTER] -> {dur_label} sn kayıt -> gevşe/dinlen.")
     print(" • Sıralama     : Aktif hareketler her turda rastgele karıştırılır.")
     print("="*75)
 
-    total_recordings = len(TARGET_ANGLES) * trials_per_angle * len(CORE_GESTURES)
-    print(f"Toplam Alınacak Kayıt: {len(TARGET_ANGLES)} açı x {trials_per_angle} tekrar x {len(CORE_GESTURES)} hareket = {total_recordings} dosya.")
+    total_recordings = len(angles) * len(trials) * len(CORE_GESTURES)
+    print(f"Toplam Alınacak Kayıt: {len(angles)} açı x {len(trials)} tekrar x {len(CORE_GESTURES)} hareket = {total_recordings} dosya.")
     input("\nHazırsanız BAŞLAMAK için [ENTER] tuşuna basınız...")
 
     done = set()
@@ -390,10 +397,10 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
             if row["subject"] != subject or row["effort"] != expected or key in done or 1+sum(1 for _ in reader) < EXPECTED_HZ*trial_duration*0.95:
                 sys.exit(f"Kontrol gerekli: {file}")
             done.add(key)
-    current_step = len(done)
+    current_step = sum(a in angles and t in trials for a, t, _ in done)
     print(f"{current_step} tamamlanan kayit atlanacak.")
-    for angle in TARGET_ANGLES:
-        if all((angle,t,g) in done for t in range(1,trials_per_angle+1) for g in CORE_GESTURES):
+    for angle in angles:
+        if all((angle,t,g) in done for t in trials for g in CORE_GESTURES):
             continue
         angle_desc = ANGLE_DESCRIPTIONS[angle]
         print("\n" + "#"*75)
@@ -402,7 +409,7 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
         print(f"Lütfen deneğin kolunu {angle_desc} konumuna getirmesini sağlayın.")
         input(f"Kol {angle}° açısına yerleştiğinde DEVAM ETMEK için [ENTER] tuşuna basınız...")
 
-        for trial in range(1, trials_per_angle + 1):
+        for trial in trials:
             if all((angle,trial,g) in done for g in CORE_GESTURES):
                 continue
             active_gestures = [g for g in CORE_GESTURES if g != "rest"]
@@ -445,7 +452,7 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
                     print("[TAMAM] Kayıt bitti. Deneğin elini gevşetmesini ve serbest bırakmasını söyleyin.")
 
     print("\n" + "="*75)
-    print(f"Denek [{subject}] için 0°, 45° ve 90° kayıtları tamamlandı.")
+    print(f"Denek [{subject}] için seçilen kayıtlar tamamlandı.")
     print(f"Kayıtlar: {session_dir}")
     print("="*75)
 
@@ -510,7 +517,7 @@ def main():
         if args.guided:
             run_guided_protocol(ser, subject, data_dir,
                                 trials_per_angle=args.trials_per_angle,
-                                trial_duration=args.trial_duration, session=args.session)
+                                trial_duration=args.trial_duration, session=args.session, only=args.only)
         else:
             gesture = args.gesture.lower().strip()
             duration = args.duration
