@@ -144,6 +144,41 @@ def extract_window_features(
     return features
 
 
+def remove_mains(emg: "np.ndarray", fs: int = 1000) -> "np.ndarray":
+    """
+    20 Hz high-pass + 50 Hz ve harmonikleri (50-450 Hz) için notch filtre.
+    Causal çalışır (yalnızca geçmiş örnekler), yani ESP32'ye taşınabilir.
+    Kayıt pencerelere bölünmeden ÖNCE, tüm kayda uygulanır: (N örnek, kanal).
+    """
+    from scipy.signal import butter, iirnotch, sosfilt, sosfilt_zi, tf2sos
+
+    sections = [butter(2, 20, "high", fs=fs, output="sos")]
+    for freq in range(50, fs // 2, 50):
+        sections.append(tf2sos(*iirnotch(freq, freq / 4.0, fs=fs)))  # 4 Hz bant genişliği
+    sos = np.vstack(sections)
+    emg = np.asarray(emg, dtype=np.float64)
+    zi = sosfilt_zi(sos)[:, :, None] * emg[:1][None]
+    return sosfilt(sos, emg, axis=0, zi=zi)[0]
+
+
+def extract_log_features(emg_window: "np.ndarray", imu_window: "np.ndarray") -> List[float]:
+    """
+    Alternatif 19'luk set: kanal başına log(RMS), log(MFD), ZC ve SSC oranı + 3 IMU ortalaması.
+    remove_mains() uygulanmış (0 etrafında salınan) sinyal ve ham ADC birimi varsayar.
+    """
+    features: List[float] = []
+    for ch in range(4):
+        x = np.asarray(emg_window[:, ch], dtype=np.float64)
+        d = np.diff(x)
+        features += [
+            math.log(compute_rms(x) + 1.0),
+            math.log(compute_mfd(x) + 1.0),
+            float(np.mean(x[1:] * x[:-1] < 0)),
+            float(np.mean(d[1:] * d[:-1] < 0)),
+        ]
+    return features + [float(v) for v in np.mean(imu_window, axis=0)]
+
+
 # ==============================================================================
 # 3. KAYAN PENCERELEME (SLIDING WINDOW) ÜRETECİ
 # ==============================================================================

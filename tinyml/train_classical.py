@@ -51,7 +51,7 @@ import numpy as np
 # Betik hangi klasörden çalıştırılırsa çalıştırılsın (Colab dahil) yanındaki modülleri bulsun
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from features import extract_window_features  # noqa: E402
+from features import extract_window_features, extract_log_features  # noqa: E402
 from train_tinyml import generate_mock_dataset, load_csv_dataset, GESTURE_CLASSES  # noqa: E402
 
 try:
@@ -89,7 +89,8 @@ def _hudgins_channel(x: np.ndarray, thr: float) -> List[float]:
 
 
 def feature_names(feature_set: str) -> List[str]:
-    per_ch = ["MAV", "RMS", "VAR", "MFD"] if feature_set == "universal" else ["MAV", "WL", "ZC", "SSC"]
+    per_ch = {"universal": ["MAV", "RMS", "VAR", "MFD"], "hudgins": ["MAV", "WL", "ZC", "SSC"],
+              "log": ["LOG_RMS", "LOG_MFD", "ZC", "SSC"]}[feature_set]
     names = [f"{ch}_{f}" for ch in CH_NAMES for f in per_ch]
     return names + ["IMU_AX_MEAN", "IMU_AY_MEAN", "IMU_AZ_MEAN"]
 
@@ -99,6 +100,8 @@ def extract_features(x_emg: np.ndarray, x_imu: np.ndarray, feature_set: str, zc_
     for i in range(len(x_emg)):
         if feature_set == "universal":
             feats.append(extract_window_features(x_emg[i], x_imu[i]))
+        elif feature_set == "log":
+            feats.append(extract_log_features(x_emg[i], x_imu[i]))
         else:
             row: List[float] = []
             for ch in range(4):
@@ -708,7 +711,7 @@ def run(args):
     if args.mock or not args.dataset_dir:
         x_emg, x_imu, y, subjects = generate_mock_dataset(num_samples_per_class=args.samples_per_class)
     else:
-        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir, max_files=args.max_files)
+        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir, max_files=args.max_files, notch=args.notch)
     subjects = np.asarray([str(s) for s in subjects])
 
     uniq, cnt = np.unique(y, return_counts=True)
@@ -718,6 +721,8 @@ def run(args):
     names = feature_names(args.feature_set)
     t0 = time.time()
     X = extract_features(x_emg, x_imu, args.feature_set, args.zc_threshold)
+    if args.no_imu:
+        X, names = X[:, :-3], names[:-3]
     print(f"[OZNITELIK] Set: {args.feature_set} | Boyut: {X.shape} | {time.time() - t0:.1f} s")
 
     const_cols = [names[i] for i in np.where(np.std(X, axis=0) < 1e-9)[0]]
@@ -823,8 +828,11 @@ def parse_args(argv=None):
     p.add_argument("--max_files", type=int, default=1000, metavar="N", help="Okunacak en fazla dosya sayısı")
     p.add_argument("--mock", action="store_true", help="Sentetik veri kullan")
     p.add_argument("--samples_per_class", type=int, default=150, metavar="N", help="Mock: sınıf başına pencere")
-    p.add_argument("--feature_set", choices=["universal", "hudgins"], default="universal", metavar="SET",
-                   help="'universal' (MAV/RMS/VAR/MFD) veya 'hudgins' (MAV/WL/ZC/SSC)")
+    p.add_argument("--feature_set", choices=["universal", "hudgins", "log"], default="universal", metavar="SET",
+                   help="'universal' (MAV/RMS/VAR/MFD), 'hudgins' (MAV/WL/ZC/SSC) veya 'log' (--notch ile)")
+    p.add_argument("--no_imu", action="store_true", help="3 IMU feature'ını çıkar, yalnızca EMG kullan")
+    p.add_argument("--notch", action="store_true",
+                   help="NUADA kayıtlarına 50 Hz filtresi uygula (firmware'de henüz yok)")
     p.add_argument("--zc_threshold", type=float, default=0.01, metavar="T", help="Hudgins ZC/SSC gürültü eşiği")
     p.add_argument("--models", nargs="+", choices=["svm", "rf", "mlp"], default=["svm", "rf", "mlp"],
                    help="Eğitilecek modeller")

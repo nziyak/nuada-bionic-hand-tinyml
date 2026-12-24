@@ -30,7 +30,7 @@ import argparse
 from typing import List, Tuple, Any
 
 # Nuada modülleri
-from features import extract_window_features, generate_sliding_windows
+from features import extract_window_features, generate_sliding_windows, remove_mains
 
 try:
     import numpy as np
@@ -121,9 +121,10 @@ def generate_mock_dataset(num_samples_per_class: int = 150) -> Tuple[Any, Any, A
     return x_emg, x_imu, y, subjects
 
 
-def load_csv_dataset(dataset_dir: str, max_files: int = 1000) -> Tuple[Any, Any, Any, Any]:
+def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = False) -> Tuple[Any, Any, Any, Any]:
     """
     data/ klasöründeki CSV veya TXT (UCI formatı) kayıtlarını okur ve pencerelere ayırır.
+    notch=True: 1000 Hz NUADA kayıtlarına pencerelemeden önce 50 Hz filtresi uygular.
     """
     if not HAS_NUMPY:
         raise RuntimeError("NumPy kütüphanesi gereklidir.")
@@ -203,14 +204,17 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000) -> Tuple[Any, Any,
 
         if {"gesture_label", "esp_time_ms", "subject"}.issubset(df.columns):
             # Guided 1 kHz recordings: 200 ms windows, 50 ms stride.
-            # Keep the existing 20-step model input by averaging 10 ms blocks.
+            # Tüm 200 örnek korunur: 10 ms ortalama EMG'nin 50 Hz üstünü siler ve
+            # esp32s3_hil_benchmark'ın cihazda hesapladığı feature'larla uyuşmaz.
             labels = {"rest": 0, "fist": 1, "pinch": 2, "open_hand": 3, "point": 4}
             gesture = raw_labels[0]
             if gesture not in labels or not np.all(raw_labels == gesture):
                 raise ValueError(f"Invalid gesture: {fpath}")
+            if notch:
+                raw_emg = remove_mains(raw_emg)
             for i in range(0, len(df) - 199, 50):
-                all_emg_windows.append(raw_emg[i:i+200].reshape(20, 10, 4).mean(axis=1))
-                all_imu_windows.append(raw_imu[i:i+200].reshape(20, 10, 3).mean(axis=1))
+                all_emg_windows.append(raw_emg[i:i+200])
+                all_imu_windows.append(raw_imu[i:i+200])
                 all_labels.append(labels[gesture])
                 all_subjects.append(subject_id)
             continue
@@ -349,7 +353,7 @@ def run_pipeline(args):
     if args.mock or not args.dataset_dir:
         x_emg, x_imu, y, subjects = generate_mock_dataset(num_samples_per_class=args.samples_per_class)
     else:
-        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir, max_files=args.max_files)
+        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir, max_files=args.max_files, notch=args.notch)
 
     unique, counts = np.unique(y, return_counts=True)
     dist_str = ", ".join([f"{GESTURE_CLASSES.get(u, str(u)).split(' ')[0]}: {c}" for u, c in zip(unique, counts)])
@@ -368,9 +372,9 @@ def run_pipeline(args):
         print(f"[ISLEM] MLP Giriş Boyutu: {X.shape}")
         model = build_deep_mlp(input_dim=19, num_classes=5)
     else:  # cnn
-        X = x_emg  # (N, 20, 4)
+        X = x_emg  # (N, 200, 4) NUADA 1 kHz; (N, 20, 4) UCI ve mock
         print(f"[ISLEM] 1D-CNN Giriş Boyutu: {X.shape}")
-        model = build_1d_cnn(input_shape=(20, 4), num_classes=5)
+        model = build_1d_cnn(input_shape=X.shape[1:], num_classes=5)
 
     # 3. Train / Test Ayrımı
     if args.split_strategy == "loso":
@@ -558,6 +562,8 @@ if __name__ == "__main__":
                         help="CSV veri setinin bulunduğu klasör yolu")
     parser.add_argument("--max_files", type=int, default=1000, metavar="N",
                         help="Okunacak en fazla dosya sayısı (varsayılan: 1000)")
+    parser.add_argument("--notch", action="store_true",
+                        help="NUADA kayıtlarına 50 Hz filtresi uygula (firmware'de henüz yok)")
     parser.add_argument("--epochs", type=int, default=25, metavar="N",
                         help="Eğitim epok sayısı")
     parser.add_argument("--batch_size", type=int, default=32, metavar="N",
