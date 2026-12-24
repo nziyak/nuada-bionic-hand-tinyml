@@ -148,8 +148,7 @@ def make_splits(y: np.ndarray, subjects: np.ndarray, args) -> List[Tuple[str, np
     """(etiket, train_idx, test_idx) listesi döndürür."""
     uniq = sorted(set(subjects.tolist()))
     if args.split_strategy in ("loso", "loso_all") and len(uniq) < 2:
-        print(f"[UYARI] LOSO için en az 2 denek gerekir (bulunan: {uniq}). Rastgele %80/%20 ayrımına dönülüyor.")
-        args.split_strategy = "random"
+        sys.exit(f"[HATA] LOSO için en az 2 denek gerekir (bulunan: {uniq}).")
 
     if args.split_strategy == "loso":
         raw_t = str(args.test_subject)
@@ -162,8 +161,7 @@ def make_splits(y: np.ndarray, subjects: np.ndarray, args) -> List[Tuple[str, np
         else:
             target = raw_t.zfill(2)
         if target not in uniq:
-            print(f"[UYARI] '{target}' deneği yok (mevcut: {uniq}). İlk denek kullanılıyor: {uniq[0]}")
-            target = uniq[0]
+            sys.exit(f"[HATA] Test deneği '{target}' bulunamadı (mevcut: {uniq}). --test_subject ile seçin.")
         te = np.where(subjects == target)[0]
         tr = np.where(subjects != target)[0]
         return [(f"LOSO test={target}", tr, te)]

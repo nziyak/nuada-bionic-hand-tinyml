@@ -4,7 +4,7 @@
 // Support vector'ler int8, dual katsayilar int16; RBF uzakligi tam sayi ile hesaplanir.
 // Z-score scaler gomuludur: ham oznitelik vektorunu dogrudan verin.
 // Oznitelik sirasi: CH1_MAV, CH1_RMS, CH1_VAR, CH1_MFD, CH2_MAV, CH2_RMS, CH2_VAR, CH2_MFD, CH3_MAV, CH3_RMS, CH3_VAR, CH3_MFD, CH4_MAV, CH4_RMS, CH4_VAR, CH4_MFD, AX, AY, AZ
-// Siniflar: 0=REST (Dinlenme), 1=FIST (Yumruk - FDS), 2=PINCH/FLEX (Cimbiz - FPL), 3=OPEN/EXT (El Acik - ED), 4=POINT/DEV (Isaret - EPL)
+// Siniflar: 0=REST (Dinlenme), 1=FIST (Yumruk - FDS), 2=OPEN/EXT (El Acik - ED), 3=PINCH/FLEX (Cimbiz - FPL), 4=POINT/DEV (Isaret - EPL)
 
 #ifndef NUADA_SVM_MODEL_H_
 #define NUADA_SVM_MODEL_H_

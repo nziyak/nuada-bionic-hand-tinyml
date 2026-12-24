@@ -48,11 +48,12 @@ except ImportError:
     tf = None
 
 
+# Sıra record_live_emg.py, hil_replay_esp32.py ve çipteki modellerle aynı olmalı.
 GESTURE_CLASSES = {
     0: "REST (Dinlenme)",
     1: "FIST (Yumruk - FDS)",
-    2: "PINCH/FLEX (Cimbiz - FPL)",
-    3: "OPEN/EXT (El Acik - ED)",
+    2: "OPEN/EXT (El Acik - ED)",
+    3: "PINCH/FLEX (Cimbiz - FPL)",
     4: "POINT/DEV (Isaret - EPL)"
 }
 
@@ -206,7 +207,7 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
             # Guided 1 kHz recordings: 200 ms windows, 50 ms stride.
             # Tüm 200 örnek korunur: 10 ms ortalama EMG'nin 50 Hz üstünü siler ve
             # esp32s3_hil_benchmark'ın cihazda hesapladığı feature'larla uyuşmaz.
-            labels = {"rest": 0, "fist": 1, "pinch": 2, "open_hand": 3, "point": 4}
+            labels = {"rest": 0, "fist": 1, "open_hand": 2, "pinch": 3, "point": 4}
             gesture = raw_labels[0]
             if gesture not in labels or not np.all(raw_labels == gesture):
                 raise ValueError(f"Invalid gesture: {fpath}")
@@ -229,7 +230,7 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
             raw_emg = raw_emg[::5]
             raw_labels = raw_labels[::5]
             raw_imu = raw_imu[::5]
-            uci_map = {1: 0, 2: 1, 3: 2, 4: 3, 5: 4}
+            uci_map = {1: 0, 2: 1, 3: 3, 4: 2, 5: 4}  # Flexion -> PINCH/FLEX, Extension -> OPEN/EXT
 
             # 20 örnek pencere (100 ms @ 200 Hz), 8 örnek kayma adımı (40 ms)
             for i in range(0, len(raw_emg) - 20, 8):
@@ -392,16 +393,12 @@ def run_pipeline(args):
         train_idx = np.where(subjects != target_subj)[0]
 
         if len(test_idx) == 0:
-            print(f"[UYARI] '{target_subj}' denek ID'si yüklenen verilerde bulunamadı (Mevcut denekler: {list(set(subjects))}). Rastgele %80/%20 ayrımına dönülüyor.")
-            indices = np.arange(len(y))
-            np.random.seed(42)
-            np.random.shuffle(indices)
-            split_idx = int(0.8 * len(y))
-            train_idx, test_idx = indices[:split_idx], indices[split_idx:]
-        else:
-            print(f"[SPLIT] LOSO (Leave-One-Subject-Out) Çapraz Doğrulama:")
-            print(f"        -> Test Deneği (Dışarıda Bırakılan) : Subject {target_subj} ({len(test_idx)} test penceresi)")
-            print(f"        -> Eğitim Denekleri                  : {len(set(subjects[train_idx]))} denek ({len(train_idx)} eğitim penceresi)")
+            sys.exit(f"[HATA] Test deneği '{target_subj}' bulunamadı (mevcut: {sorted(uniq_subjs)}). --test_subject ile seçin.")
+        if len(train_idx) == 0:
+            sys.exit(f"[HATA] LOSO için en az 2 denek gerekir (bulunan: {sorted(uniq_subjs)}).")
+        print(f"[SPLIT] LOSO (Leave-One-Subject-Out) Çapraz Doğrulama:")
+        print(f"        -> Test Deneği (Dışarıda Bırakılan) : Subject {target_subj} ({len(test_idx)} test penceresi)")
+        print(f"        -> Eğitim Denekleri                  : {len(set(subjects[train_idx]))} denek ({len(train_idx)} eğitim penceresi)")
     else:
         # Rastgele pencere bazlı %80 Eğitim, %20 Test
         indices = np.arange(len(y))
