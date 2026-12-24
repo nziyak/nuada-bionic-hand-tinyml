@@ -30,7 +30,7 @@ import argparse
 from typing import List, Tuple, Any
 
 # Nuada modülleri
-from features import extract_window_features, generate_sliding_windows
+from features import extract_window_features, generate_sliding_windows, remove_mains
 
 try:
     import numpy as np
@@ -121,9 +121,10 @@ def generate_mock_dataset(num_samples_per_class: int = 150) -> Tuple[Any, Any, A
     return x_emg, x_imu, y, subjects
 
 
-def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, Any, Any]:
+def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = False) -> Tuple[Any, Any, Any, Any]:
     """
     data/ klasöründeki CSV veya TXT (UCI formatı) kayıtlarını okur ve pencerelere ayırır.
+    notch=True: 1000 Hz NUADA kayıtlarına pencerelemeden önce 50 Hz filtresi uygular.
     """
     if not HAS_NUMPY:
         raise RuntimeError("NumPy kütüphanesi gereklidir.")
@@ -140,9 +141,13 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
     for f in all_files:
         if "temp_repo" in f or "readme" in f.lower():
             continue
-        # Explicitly pointing at the pilot folder still allows pilot-only runs.
+        # Explicitly pointing at pilot / public_emg / deneme folders still works.
         parts = Path(f).resolve().relative_to(root).parts
-        if len(parts) > 1 and (root / parts[0] / "PILOT.md").is_file():
+        if len(parts) > 1 and (
+            (root / parts[0] / "PILOT.md").is_file()
+            or parts[0] in ("public_emg", "deneme")
+            or parts[0].startswith("pilot_")
+        ):
             continue
         files.append(f)
     files = files[:max_files]
@@ -171,17 +176,27 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
         else:
             subject_id = os.path.basename(os.path.dirname(fpath))
 
-        # Sütun kontrolü (emg1..emg4, channel1..channel4, ax, ay, az, label/class)
-        emg_cols = [c for c in df.columns if any(k in c.lower() for k in ["emg", "ch", "channel"])][:4]
-        imu_cols = [c for c in df.columns if any(k in c.lower() for k in ["ax", "ay", "az", "acc"])][:3]
+        # Sütun kontrolü: Guided Nuada CSV'lerinde raw ADC + kalibreli ax_g/ay_g/az_g tercih edilir
+        # (esp32s3_hil_benchmark ile aynı ölçek).
+        has_raw_emg = {"emg1_raw", "emg2_raw", "emg3_raw", "emg4_raw"}.issubset(df.columns)
+        if has_raw_emg:
+            emg_cols = ["emg1_raw", "emg2_raw", "emg3_raw", "emg4_raw"]
+        else:
+            emg_cols = [c for c in df.columns if any(k in c.lower() for k in ["emg", "ch", "channel"])][:4]
+
+        if {"ax_g", "ay_g", "az_g"}.issubset(df.columns):
+            imu_cols = ["ax_g", "ay_g", "az_g"]
+        else:
+            imu_cols = [c for c in df.columns if any(k in c.lower() for k in ["ax", "ay", "az", "acc"])][:3]
+
         label_cols = [c for c in df.columns if any(k in c.lower() for k in ["label", "class", "target"])]
 
         if not emg_cols or not label_cols:
             continue
 
         raw_emg = df[emg_cols].values
-        # Otomatik voltaj ölçekleme: Eğer veriler ham V/mikrovolt seviyesindeyse (< 0.05 V), 1000 ile çarparak mV yap
-        if np.max(np.abs(raw_emg)) < 0.05:
+        # Otomatik voltaj ölçekleme: yalnızca ham ADC olmayan eski/V-ölçekli dosyalarda
+        if not has_raw_emg and np.max(np.abs(raw_emg)) < 0.05:
             raw_emg = raw_emg * 1000.0
 
         raw_imu = df[imu_cols].values if len(imu_cols) == 3 else np.zeros((len(df), 3), dtype=np.float32)
@@ -189,14 +204,17 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
 
         if {"gesture_label", "esp_time_ms", "subject"}.issubset(df.columns):
             # Guided 1 kHz recordings: 200 ms windows, 50 ms stride.
-            # Keep the existing 20-step model input by averaging 10 ms blocks.
+            # Tüm 200 örnek korunur: 10 ms ortalama EMG'nin 50 Hz üstünü siler ve
+            # esp32s3_hil_benchmark'ın cihazda hesapladığı feature'larla uyuşmaz.
             labels = {"rest": 0, "fist": 1, "pinch": 2, "open_hand": 3, "point": 4}
             gesture = raw_labels[0]
             if gesture not in labels or not np.all(raw_labels == gesture):
                 raise ValueError(f"Invalid gesture: {fpath}")
+            if notch:
+                raw_emg = remove_mains(raw_emg)
             for i in range(0, len(df) - 199, 50):
-                all_emg_windows.append(raw_emg[i:i+200].reshape(20, 10, 4).mean(axis=1))
-                all_imu_windows.append(raw_imu[i:i+200].reshape(20, 10, 3).mean(axis=1))
+                all_emg_windows.append(raw_emg[i:i+200])
+                all_imu_windows.append(raw_imu[i:i+200])
                 all_labels.append(labels[gesture])
                 all_subjects.append(subject_id)
             continue
@@ -335,7 +353,7 @@ def run_pipeline(args):
     if args.mock or not args.dataset_dir:
         x_emg, x_imu, y, subjects = generate_mock_dataset(num_samples_per_class=args.samples_per_class)
     else:
-        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir)
+        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir, max_files=args.max_files, notch=args.notch)
 
     unique, counts = np.unique(y, return_counts=True)
     dist_str = ", ".join([f"{GESTURE_CLASSES.get(u, str(u)).split(' ')[0]}: {c}" for u, c in zip(unique, counts)])
@@ -354,13 +372,22 @@ def run_pipeline(args):
         print(f"[ISLEM] MLP Giriş Boyutu: {X.shape}")
         model = build_deep_mlp(input_dim=19, num_classes=5)
     else:  # cnn
-        X = x_emg  # (N, 20, 4)
+        X = x_emg  # (N, 200, 4) NUADA 1 kHz; (N, 20, 4) UCI ve mock
         print(f"[ISLEM] 1D-CNN Giriş Boyutu: {X.shape}")
-        model = build_1d_cnn(input_shape=(20, 4), num_classes=5)
+        model = build_1d_cnn(input_shape=X.shape[1:], num_classes=5)
 
     # 3. Train / Test Ayrımı
     if args.split_strategy == "loso":
-        target_subj = str(args.test_subject).zfill(2)
+        uniq_subjs = set(subjects.tolist())
+        raw_t = str(args.test_subject)
+        if raw_t in uniq_subjs:
+            target_subj = raw_t
+        elif raw_t.zfill(2) in uniq_subjs:
+            target_subj = raw_t.zfill(2)
+        elif f"s{raw_t.zfill(2)}" in uniq_subjs:
+            target_subj = f"s{raw_t.zfill(2)}"
+        else:
+            target_subj = raw_t.zfill(2)
         test_idx = np.where(subjects == target_subj)[0]
         train_idx = np.where(subjects != target_subj)[0]
 
@@ -533,6 +560,10 @@ if __name__ == "__main__":
                         help="Model mimarisi: 'mlp' (19 feature) veya 'cnn' (1D-CNN)")
     parser.add_argument("--dataset_dir", type=str, default="", metavar="DIR",
                         help="CSV veri setinin bulunduğu klasör yolu")
+    parser.add_argument("--max_files", type=int, default=1000, metavar="N",
+                        help="Okunacak en fazla dosya sayısı (varsayılan: 1000)")
+    parser.add_argument("--notch", action="store_true",
+                        help="NUADA kayıtlarına 50 Hz filtresi uygula (firmware'de henüz yok)")
     parser.add_argument("--epochs", type=int, default=25, metavar="N",
                         help="Eğitim epok sayısı")
     parser.add_argument("--batch_size", type=int, default=32, metavar="N",

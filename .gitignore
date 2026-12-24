@@ -45,6 +45,7 @@ data/*.csv
 data/deneme/
 mock_data/
 data/**/*.partial
+data/**/*.rejected
 data/pilot_*/
 data/public_emg/
 data/*.zip
