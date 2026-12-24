@@ -57,9 +57,9 @@ function superEllipsoid(exponent: number): SphereGeometry {
 /**
  * Hierarchical, fully virtual three-finger right hand with an organic (skin-like) look.
  *
- * VirtualHand (root)
- * ├── VirtualForearm (static)
- * └── WristPivot (rotated by IMU about the wrist)
+ * VirtualHand (elbow pivot)
+ * ├── VirtualForearm
+ * └── WristPivot (fixed to the forearm)
  *     ├── Palm (rounded palm, thenar and hypothenar pads)
  *     ├── Thumb → ThumbBase → ThumbJoint → ThumbTip
  *     ├── IndexFinger → IndexMCP → IndexPIP → IndexDIP → IndexTip
@@ -70,7 +70,8 @@ function superEllipsoid(exponent: number): SphereGeometry {
  */
 export class VirtualHand {
   readonly root = new Group();
-  /** Rotated by the virtual IMU about the wrist; holds palm and fingers. */
+  private readonly forearmFrame = new Group();
+  /** Palm and fingers stay aligned with the forearm. */
   readonly pivot = new Group();
   readonly fingers: Record<FingerId, FingerController>;
 
@@ -94,7 +95,10 @@ export class VirtualHand {
   constructor() {
     this.root.name = 'VirtualHand';
     this.pivot.name = 'WristPivot';
-    this.root.add(this.pivot);
+    this.root.position.y = -2.35;
+    this.forearmFrame.position.y = 2.35; // cylinder centre -1.25, half-length 1.10
+    this.root.add(this.forearmFrame);
+    this.forearmFrame.add(this.pivot);
     this.buildArm();
     this.buildPalm();
 
@@ -149,7 +153,7 @@ export class VirtualHand {
     this.proceduralParts.push(palm);
   }
 
-  /** Virtual forearm and wrist (static, does not rotate with the wrist). */
+  /** Forearm and wrist share the same rigid frame. */
   private buildArm(): void {
     const arm = new Group();
     arm.name = 'VirtualForearm';
@@ -164,7 +168,7 @@ export class VirtualHand {
     wrist.position.y = 0.05;
     arm.add(wrist);
     this.blob(arm, 'WristBlend', [0.43, 0.25, 0.3], [0, -0.18, 0]);
-    this.root.add(arm);
+    this.forearmFrame.add(arm);
     this.proceduralParts.push(arm);
   }
 
@@ -245,13 +249,15 @@ export class VirtualHand {
     return FINGER_IDS.every((f) => this.fingers[f].settled);
   }
 
-  /** Smoothly rotates the whole hand about the wrist using virtual IMU angles (slerp). */
-  setOrientation(imu: ImuAngles, dt: number): void {
-    this.qPitch.setFromAxisAngle(VirtualHand.X, imu.pitch * DEG2RAD);
+  /** Live elevation starts horizontal. The elbow stays fixed as the forearm rises. */
+  setOrientation(imu: ImuAngles, dt: number, live = false): void {
+    this.root.position.set(live ? -2.2 : 0, live ? -1.9 : -2.35, 0);
+    this.qPitch.setFromAxisAngle(live ? VirtualHand.Z : VirtualHand.X,
+      (live ? imu.pitch - 90 : imu.pitch) * DEG2RAD);
     this.qRoll.setFromAxisAngle(VirtualHand.Y, imu.roll * DEG2RAD);
-    this.qYaw.setFromAxisAngle(VirtualHand.Z, -imu.yaw * DEG2RAD);
+    this.qYaw.setFromAxisAngle(live ? VirtualHand.Y : VirtualHand.Z, -imu.yaw * DEG2RAD);
     this.qTarget.copy(this.qYaw).multiply(this.qPitch).multiply(this.qRoll);
-    this.pivot.quaternion.slerp(this.qTarget, 1 - Math.exp(-12 * dt));
+    this.root.quaternion.slerp(this.qTarget, 1 - Math.exp(-12 * dt));
   }
 
   setAccent(color: number): void {
@@ -290,7 +296,7 @@ export class VirtualHand {
   /** Reset to a neutral relaxed hand without animation. */
   snapReset(rest: FingerValues): void {
     for (const f of FINGER_IDS) this.fingers[f].snapTo(rest[f]);
-    this.pivot.quaternion.identity();
+    this.root.quaternion.identity();
   }
 
   // ───────────────────────── GLB support ─────────────────────────

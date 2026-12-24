@@ -236,7 +236,7 @@ class App {
     this.imuDisplay.pitch = imuAngles.pitch;
     this.imuDisplay.roll = imuAngles.roll;
     this.imuDisplay.yaw = imuAngles.yaw;
-    this.hand.setOrientation(imuAngles, dt);
+    this.hand.setOrientation(imuAngles, dt, this.mode === 'live');
 
     // Fingers.
     if (this.manualFingers && !this.safeHold) this.hand.setFingerTargets(this.manualFlex, 1);

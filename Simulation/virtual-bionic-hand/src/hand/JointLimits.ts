@@ -88,7 +88,7 @@ export const FINGER_SPECS: Record<FingerId, FingerSpec> = {
 };
 
 export const IMU_LIMITS: Record<keyof ImuAngles, { min: number; max: number }> = {
-  pitch: { min: -80, max: 80 },
+  pitch: { min: -80, max: 90 },
   roll: { min: -90, max: 90 },
   yaw: { min: -90, max: 90 },
 };

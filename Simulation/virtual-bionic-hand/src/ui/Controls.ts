@@ -257,6 +257,13 @@ export class Controls {
       if (this.dragging !== `i-${axis}`) row.input.value = String(imu[axis]);
       row.output.textContent = `${imu[axis].toFixed(1)}°`;
     }
+    if (document.getElementById('replay-imu')) {
+      byId('tilt-value').textContent = imu.pitch.toFixed(1) + '°';
+      byId('roll-value').textContent = imu.roll.toFixed(1) + '°';
+      byId('tilt-bar').style.width = Math.abs(imu.pitch) / 90 * 100 + '%';
+      byId('imu-source').textContent = byId<HTMLInputElement>('manual-imu').checked
+        ? 'Manuel kontrol' : 'Pitch / Roll · Yaw sabit';
+    }
   }
 
   private totalLimit(id: FingerId): number {
