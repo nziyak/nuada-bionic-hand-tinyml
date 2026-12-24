@@ -3,10 +3,12 @@ NUADA sEMG kartı için 3D baskı kutu + üstte 2 x 9V pil yuvası (parametrik).
 
 Çalıştırma:
     pip install manifold3d trimesh numpy matplotlib
-    python nuada_kutu.py            # -> kutu_govde.stl, kutu_kapak.stl, onizleme.png
+    python nuada_kutu.py            # -> kutu_govde / kutu_kapak / kutu_powerbank.stl, onizleme.png
 
-ÖNEMLİ: Aşağıdaki ölçüler fotoğraftan TAHMİN edilmiştir. Baskıdan önce
-kumpasla ölçüp "ÖLÇ" yazan değerleri güncelleyin.
+Ölçülerin kaynağı (17.12.2026):
+    [K] = kumpasla ölçüldü
+    [F] = fotoğraflardan hesaplandı (yaklaşık +-1.5 mm), baskıdan önce kontrol edin
+    [T] = tahmin
 
 Eksenler (kartı fotoğraftaki gibi önünüzde tutarken):
     x = soldan sağa (kartın uzun kenarı)
@@ -24,37 +26,41 @@ from manifold3d import Manifold
 # PARAMETRELER
 # ----------------------------------------------------------------------------
 # Pertinaks kart
-PCB_W = 150.0        # ÖLÇ: kart genişliği (x)
-PCB_D = 90.0         # ÖLÇ: kart derinliği (y)
+PCB_W = 152.4        # [K] kart genişliği (x): 151.45 / 152.33 okundu, büyük olan + pay
+PCB_D = 87.4         # [K] kart derinliği (y): 3.437 in = 87.3 mm
 PCB_T = 1.6          # kart kalınlığı
 
 # Kartın dışına taşan parçalar
-OH_BACK = 25.0       # ÖLÇ: sensör modüllerinin (jak ucu dahil) kartın arka kenarından taşması
-OH_LEFT = 5.0        # ÖLÇ: ESP32 kartının sol kenardan taşması (taşmıyorsa 0)
+OH_BACK = 0.0        # sensör modülleri kartın ÜSTÜNDE dik duruyor, arkaya taşmıyor
+OH_LEFT = 10.0       # [T] ESP32 anteninin sol kenardan taşması (paylı)
 
 # Yükseklikler
 STANDOFF_H = 6.0     # kartın altındaki boşluk (lehim uçları + kablolar)
-TOP_CLR = 26.0       # ÖLÇ: kart yüzeyinden en yüksek parçaya/kabloya kadar (+ pay)
+TOP_CLR = 29.0       # [K] modül tepesi kartın altından 29.5 mm (1.1625 in) -> üstünden 27.9 + pay
 
 # Kart montaj delikleri (köşelerde 3 mm delik varsa). Yoksa ayaklar yine
 # destek olur, kartı çift taraflı bantla sabitleyin.
-HOLE_INSET = 4.0     # ÖLÇ: delik merkezinin kart kenarlarından uzaklığı
+HOLE_INSET = 4.0     # [T] delik merkezinin kart kenarlarından uzaklığı
 PILOT_D = 2.5        # M3 vida için kılavuz deliği (PLA'ya kendinden kılavuzlu)
 
 # 3.5 mm jak delikleri KAPAKTA: jakların girişi yukarı baktığı için her jakın
 # tam üstünde bir delik var. Kapak kapalıyken jak görünür, fiş üstten takılır.
-JACK_X = [19.0, 55.0, 89.0, 127.0]   # ÖLÇ: her jak girişinin merkezi, kartın sol kenarından
-JACK_Y = 14.0        # ÖLÇ: jak girişinin merkezi, kartın ARKA kenarından dışarı doğru
-JACK_HOLE_D = 10.0   # fiş gövdesi (~6-8 mm) rahat geçsin diye
+# Jaklar arası mesafe [K]: 30.5 / 29.3 / 31.2 mm. Kart kenarına göre konum [F].
+# (x, y): jak ağzının merkezi, kartın SOL-ÖN köşesinden
+JACKS = [(26.9, 75.3), (57.4, 74.5), (86.7, 73.8), (117.9, 73.3)]
+JACK_HOLE_D = 12.0   # fiş gövdesi + konum toleransı
+JACK_HOLE_EXTRA = 3.0  # deliği x yönünde uzatır (x konumu daha belirsiz); 0 = yuvarlak
+JACK_SLOT_W = 10.0   # L fişin kablo kolu için delikten arka kenara kanal (0 = yok);
+                     # kol kanala gömülür, fiş jaka sonuna kadar girer
 JACK_CHAMFER = 1.0   # kapağın üst yüzünde fişi yönlendiren pah
 
 # ESP32 USB-C erişimi: portlar kartın içine baktığı için kapakta pencere
-USB_WIN = (52.0, 28.0, 26.0, 26.0)   # ÖLÇ: (x, y, genişlik, derinlik) kart koordinatında
-                                     # L (90°) USB-C kablo önerilir
+USB_WIN = (58.0, 20.0, 32.0, 30.0)   # [F] (x, y, genişlik, derinlik) kart koordinatında;
+                                     # port ağzı x~64, MPU soketi x~85 -> fiş düz takılabilir
 
 # MPU-6050 kutunun DIŞINDA, jumper kabloyla uzatılır. Kablo sağ duvardaki
 # üstten açık kanaldan çıkar (4'lü Dupont başlığı sökmeden geçebilir).
-MPU_EXIT_Y = 70.0    # kanal merkezinin kutunun ÖN dış yüzünden uzaklığı
+MPU_EXIT_Y = 64.0    # kanal merkezinin kutunun ÖN dış yüzünden uzaklığı
 MPU_EXIT_W = 12.0    # 4'lü Dupont başlığı ~10.2 x 2.5 mm
 MPU_EXIT_DEPTH = 9.0 # kanalın üst kenardan derinliği
 
@@ -80,6 +86,28 @@ TRAY_WALL = 2.0
 TRAY_WALL_H = 12.0
 STRAP_W = 22.0       # cırt cırt (velcro) bant genişliği
 STRAP_T = 3.0
+
+WIRE_HOLE_D = 9.0    # 4 pil teli birlikte
+WIRE_MOUTH_W = 4.0   # kenardaki ağız (tel ~2 mm)
+
+# Powerbank bölmesi (gövdenin ALTINA vidalanan ayrı parça, sağ kenarı açık)
+PB_L, PB_W, PB_H = 146.0, 68.0, 16.0   # powerbank: uzunluk (x), genişlik (y), kalınlık
+PB_CLR_W = 1.6       # genişlikte toplam boşluk
+PB_CLR_H = 1.5       # kalınlıkta toplam boşluk
+PB_LIP_H = 0.8       # ağızdaki eşik, powerbank kendiliğinden kaymasın diye (0 = yok)
+PB_LIP_W = 2.0
+PB_FLOOR = 2.4
+PB_GRIP_D = 30.0     # ağızda parmakla tutma girintisi (çapı)
+PB_GRIP_DEPTH = 6.0  # girintinin içeri derinliği
+# Juo JLP210: EKRAN AŞAĞI, USB portları SAĞA (açık kenara) bakar; düğme ARKAYA gelir.
+# Konumlar ürün görselinden oranlandı [T]; powerbank elinizdeyken ölçüp düzeltin.
+PB_SCREEN_X = 28.5   # [T] ekran merkezi, portların olduğu kısa kenardan
+PB_SCREEN_D = 40.0   # pencere çapı (ekran ~36 mm)
+PB_BTN_X = 22.0      # [T] düğme merkezi, portların olduğu kısa kenardan
+PB_BTN_L = 24.0      # delik uzunluğu (düğme ~14 mm + tolerans)
+PB_BTN_H = 8.0       # delik yüksekliği
+PB_PUSH_W = 0.0      # sol duvarda itme açıklığı genişliği (0 = kapalı)
+PB_SCREW_SEAT = 4.0  # vida başının altında kalan malzeme (M3x12)
 
 SEG = 64
 
@@ -159,6 +187,7 @@ def make_body():
     # Kapak vidası kılavuz delikleri
     for ex, ey in ear_centers():
         body -= cyl(ex, ey, OUT_Z - 14, 15, SCREW_PILOT)
+        body -= cyl(ex, ey, -1, 11, SCREW_PILOT)       # alttan powerbank bölmesi için
     return body
 
 
@@ -168,13 +197,13 @@ def make_body():
 def tray_geometry():
     in_w = BATT_N * BATT_W + TRAY_CLR * 2          # x yönü
     in_l = BATT_L + TRAY_CLR * 2                    # y yönü
-    tx = OUT_X - WALL - 6 - (in_w + 2 * TRAY_WALL)  # sağ tarafa yasla
+    tx = OUT_X - WALL - 2 - (in_w + 2 * TRAY_WALL)  # sağ tarafa yasla
     ty = WALL + 12.0                                # öne yasla (arkada jak delikleri var)
     return tx, ty, in_w, in_l
 
 
 def jack_hole_centers():
-    return [(BX + jx, BY + PCB_D + JACK_Y) for jx in JACK_X]
+    return [(BX + jx, BY + jy) for jx, jy in JACKS]
 
 
 def make_lid():
@@ -192,30 +221,82 @@ def make_lid():
 
     # Jak delikleri (her jakın tam üstünde, üst yüzde pah)
     for jx, jy in jack_hole_centers():
-        lid -= cyl(jx, jy, -1, LID_T + 2, JACK_HOLE_D)
-        lid -= Manifold.cylinder(JACK_CHAMFER + 0.01, JACK_HOLE_D / 2,
-                                 JACK_HOLE_D / 2 + JACK_CHAMFER, SEG) \
-            .translate([jx, jy, LID_T - JACK_CHAMFER])
+        ends = (jx - JACK_HOLE_EXTRA / 2, jx + JACK_HOLE_EXTRA / 2)
+        lid -= Manifold.batch_hull([cyl(x, jy, -1, LID_T + 2, JACK_HOLE_D) for x in ends])
+        lid -= Manifold.batch_hull([
+            Manifold.cylinder(JACK_CHAMFER + 0.01, JACK_HOLE_D / 2,
+                              JACK_HOLE_D / 2 + JACK_CHAMFER, SEG)
+            .translate([x, jy, LID_T - JACK_CHAMFER]) for x in ends])
+
+        if JACK_SLOT_W > 0:
+            lid -= box(jx - JACK_SLOT_W / 2, jy, -1, JACK_SLOT_W, OUT_Y, LID_T + 2)
 
     # Pil yuvası: 3 duvar, ön tarafı (pil başlıkları için) açık
     tx, ty, in_w, in_l = tray_geometry()
     ow, ol = in_w + 2 * TRAY_WALL, in_l + TRAY_WALL
     tray = box(tx, ty, LID_T - 0.01, ow, ol, TRAY_WALL_H)
     tray -= box(tx + TRAY_WALL, ty - 1, LID_T - 0.5, in_w, in_l + 1, TRAY_WALL_H + 2)
-    # Pillerin arasında alçak ayırıcı
-    for i in range(1, BATT_N):
-        tray += box(tx + TRAY_WALL + TRAY_CLR + i * BATT_W - 0.8, ty + 8, LID_T - 0.01,
-                    1.6, in_l - 8, 5)
     lid += tray
 
-    # Pil kablosu için kutuya giriş deliği (yuvanın açık ağzının önünde)
-    lid -= cyl(tx + ow / 2, ty - 6, -1, LID_T + 2, 7.0)
+    # Pil kablosu girişi: ön kenara açık. Başlıklar kabloya lehimli olduğu için
+    # teller dar ağızdan tek tek yandan sokulur, geniş delikte toplanır.
+    wx, wy = tx + ow / 2, ty - 6
+    lid -= cyl(wx, wy, -1, LID_T + 2, WIRE_HOLE_D)
+    lid -= box(wx - WIRE_MOUTH_W / 2, -1, -1, WIRE_MOUTH_W, wy + 1, LID_T + 2)
 
-    # Cırt cırt bant yarıkları: yuvanın sol ve sağ dışında, plakada
-    sy = ty + ol / 2 - STRAP_W / 2
-    for sx in (tx - STRAP_T - 1.0, tx + ow + 1.0):
-        lid -= box(sx, sy, -1, STRAP_T, STRAP_W, LID_T + 2)
+    # Cırt cırt bant: yuvanın iki yan duvarında, taban hizasında. Bant pillerin
+    # altından geçip üstte kapanır; kapağı sökmeden takılır.
+    lid -= box(tx - 1, ty + ol / 2 - STRAP_W / 2, LID_T, ow + 2, STRAP_W, STRAP_T)
     return lid
+
+
+# ----------------------------------------------------------------------------
+# POWERBANK BÖLMESİ (üstünü gövdenin tabanı kapatır)
+# ----------------------------------------------------------------------------
+PB_Z = PB_FLOOR + PB_H + PB_CLR_H                    # parçanın toplam yüksekliği
+PB_X0 = OUT_X - (PB_L + 1.0 + PB_LIP_W)              # dayama yüzü
+PB_PORT_X = PB_X0 + 0.5 + PB_L                      # powerbankin port kenarı
+PB_Y0 = (OUT_Y - (PB_W + PB_CLR_W)) / 2
+
+
+def make_powerbank():
+    w = PB_W + PB_CLR_W
+    h = PB_Z - PB_FLOOR + 1
+    m = outer_shell(PB_Z)
+    m -= box(WALL, WALL, PB_FLOOR, IN_X, IN_Y, h)
+    # Powerbanki yönlendiren iki ray + solda dayama duvarı
+    m += box(PB_X0 - WALL, PB_Y0 - WALL, PB_FLOOR - 0.01,
+             OUT_X - PB_X0, w + 2 * WALL, h - 1 + 0.01)
+    m -= box(PB_X0, PB_Y0, PB_FLOOR, PB_L + 50, w, h)
+    # Sol duvar ve dayamadaki itme açıklığı
+    if PB_PUSH_W > 0:
+        m -= box(-1, OUT_Y / 2 - PB_PUSH_W / 2, PB_FLOOR, PB_X0 + 2, PB_PUSH_W, h)
+    # Ağızdaki alçak eşik (iki yanı eğimli)
+    if PB_LIP_H > 0:
+        m += Manifold.batch_hull([
+            box(OUT_X - PB_LIP_W, PB_Y0, PB_FLOOR - 0.5, PB_LIP_W, w, 0.5),
+            box(OUT_X - PB_LIP_W * 0.6, PB_Y0, PB_FLOOR - 0.5, PB_LIP_W * 0.2, w,
+                0.5 + PB_LIP_H)])
+    # Parmak girintisi
+    m -= cyl(OUT_X + PB_GRIP_D / 2 - PB_GRIP_DEPTH, OUT_Y / 2, -1, PB_FLOOR + 3, PB_GRIP_D)
+    # Tabanda şarj ekranı penceresi (dış yüzde pah)
+    sx = PB_PORT_X - PB_SCREEN_X
+    m -= cyl(sx, OUT_Y / 2, -1, PB_FLOOR + 2, PB_SCREEN_D)
+    m -= Manifold.cylinder(1.01, PB_SCREEN_D / 2 + 1, PB_SCREEN_D / 2, SEG) \
+        .translate([sx, OUT_Y / 2, -0.01])
+    # Arkada düğme deliği: ray ile dış duvar arası doldurulur ki çubuk boşluğa kaçmasın
+    bx, bz, yr = PB_PORT_X - PB_BTN_X, PB_FLOOR + PB_H / 2, PB_Y0 + w
+    m += box(bx - PB_BTN_L / 2 - 3, yr, PB_FLOOR - 0.01, PB_BTN_L + 6, OUT_Y - yr - 0.5,
+             PB_Z - PB_FLOOR + 0.01)
+    r = PB_BTN_H / 2
+    m -= Manifold.batch_hull([
+        Manifold.cylinder(OUT_Y - yr + 2, r, r, SEG).rotate([-90, 0, 0])
+        .translate([x, yr - 1, bz]) for x in (bx - PB_BTN_L / 2 + r, bx + PB_BTN_L / 2 - r)])
+    # Alttan vida delikleri (baş, kulağın içine gömülür)
+    for ex, ey in ear_centers():
+        m -= cyl(ex, ey, -1, PB_Z + 2, SCREW_CLEAR)
+        m -= cyl(ex, ey, -1, PB_Z - PB_SCREW_SEAT + 1, SCREW_HEAD_D)
+    return m
 
 
 # ----------------------------------------------------------------------------
@@ -225,7 +306,7 @@ def to_trimesh(m):
                            faces=np.asarray(mesh.tri_verts), process=True)
 
 
-def preview(body, lid, path):
+def preview(body, lid, pb, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -259,28 +340,44 @@ def preview(body, lid, path):
         ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{abs(v):.0f}"))
         ax.set_title(title); ax.set_xlabel("mm"); ax.grid(alpha=0.3)
 
-    fig = plt.figure(figsize=(16, 11), dpi=100)
+    fig = plt.figure(figsize=(22, 11), dpi=100)
     ext = 30
-    right = (body ^ box(OUT_X - WALL, -ext, -1, WALL + ext, OUT_Y + 2 * ext, OUT_Z + 2)) \
+    right = ((body + pb.translate([0, 0, -PB_Z])) ^ box(OUT_X - WALL, -ext, -PB_Z - 1, WALL + ext,
+                                                        OUT_Y + 2 * ext, OUT_Z + PB_Z + 2)) \
         .rotate([0, 90, 0]).rotate([0, 0, 90])       # (y, z) düzlemine
-    ax = fig.add_subplot(2, 2, 1)
+    ax = fig.add_subplot(2, 3, 1)
     elevation(ax, lid, "Kapak – üstten (4 jak deliği arkada, jakların tam üstünde)",
               mirror=False, color="#e0a458")
     ax.text(OUT_X / 2, -12, "ÖN", ha="center", va="top", fontsize=11, weight="bold")
     ax.text(OUT_X / 2, OUT_Y + 8, "ARKA (sensör modülleri)", ha="center", va="bottom",
             fontsize=11, weight="bold")
     ax.set_ylim(-22, OUT_Y + 20)
-    elevation(fig.add_subplot(2, 2, 2), right,
-              "Sağ duvar – dışarıdan bakış, ön solda (MPU kablo çıkışı + anahtar deliği)",
-              mirror=True)
+    ax = fig.add_subplot(2, 3, 2)
+    elevation(ax, right, "Sağ taraf – gövde + altta powerbank bölmesi (ön solda)", mirror=True)
+    ax.add_patch(plt.Rectangle((-(OUT_Y + PB_W) / 2, -PB_Z + PB_FLOOR), PB_W, PB_H,
+                               fill=False, ls="--", ec="crimson"))
+    ax.text(-OUT_Y / 2, -PB_Z + PB_FLOOR + PB_H / 2, "powerbank", color="crimson",
+            ha="center", va="center")
+
+    ax = fig.add_subplot(4, 3, 3)
+    elevation(ax, pb, "Powerbank bölmesi – ALTTAN bakış (ekran penceresi)", mirror=True,
+              color="#8fb58a")
+    ax.add_patch(plt.Rectangle((PB_PORT_X - PB_L, (OUT_Y - PB_W) / 2), PB_L, PB_W,
+                               fill=False, ls="--", ec="crimson"))
+    ax = fig.add_subplot(4, 3, 6)
+    back = (pb ^ box(-ext, PB_Y0 + PB_W + PB_CLR_W, -1, OUT_X + 2 * ext, 60, PB_Z + 2)) \
+        .rotate([-90, 0, 0])
+    elevation(ax, back, "Powerbank bölmesi – ARKADAN bakış (düğme deliği)", mirror=True,
+              color="#8fb58a")
 
     views = [
         ("Gövde – genel görünüm", body, "#9db4c0", OUT_Z, (25, -40)),
         ("Kapak (pil yuvası, USB penceresi, bant yarıkları)", lid, "#e0a458",
          LID_T + TRAY_WALL_H, (45, -70)),
+        ("Powerbank bölmesi (sağ kenar açık)", pb, "#8fb58a", PB_Z, (40, -50)),
     ]
     for i, (title, m, color, top, (elev, azim)) in enumerate(views):
-        ax = fig.add_subplot(2, 2, i + 3, projection="3d")
+        ax = fig.add_subplot(2, 3, i + 4, projection="3d")
         az = np.radians(azim)
         light_dir = np.array([np.cos(az), np.sin(az), 0.8])
         ax.add_collection3d(faces(m, color, light_dir / np.linalg.norm(light_dir)))
@@ -294,15 +391,16 @@ def preview(body, lid, path):
 
 def main():
     out = Path(__file__).resolve().parent
-    body, lid = make_body(), make_lid()
-    for name, m in (("kutu_govde.stl", body), ("kutu_kapak.stl", lid)):
+    body, lid, pb = make_body(), make_lid(), make_powerbank()
+    for name, m in (("kutu_govde.stl", body), ("kutu_kapak.stl", lid),
+                    ("kutu_powerbank.stl", pb)):
         t = to_trimesh(m)
         assert t.is_watertight, name
         t.export(out / name)
         ex = t.extents
         print(f"{name}: {ex[0]:.1f} x {ex[1]:.1f} x {ex[2]:.1f} mm, watertight={t.is_watertight}")
     print(f"İç hacim: {IN_X:.1f} x {IN_Y:.1f} x {IN_Z:.1f} mm")
-    preview(body, lid, out / "onizleme.png")
+    preview(body, lid, pb, out / "onizleme.png")
 
 
 if __name__ == "__main__":
