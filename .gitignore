@@ -44,6 +44,7 @@ venv.bak/
 data/*.csv
 data/deneme/
 mock_data/
+demo_data/
 data/**/*.partial
 data/**/*.rejected
 data/pilot_*/

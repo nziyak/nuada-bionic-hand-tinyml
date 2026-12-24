@@ -5,3 +5,6 @@ matplotlib>=3.7.0
 pandas>=2.0.0
 emlearn>=0.23.0
 setuptools>=70.0  # emlearn, Python 3.12+ üzerinde distutils için buna ihtiyaç duyar
+scipy>=1.10.0
+pyserial>=3.5  # canlı demo: ESP32 bağlantısı
+websockets>=13.0  # canlı demo: simülasyon bağlantısı

@@ -144,18 +144,25 @@ def extract_window_features(
     return features
 
 
+def mains_sos(fs: int = 1000) -> "np.ndarray":
+    """remove_mains() ve canlı demonun ortak filtre katsayıları."""
+    from scipy.signal import butter, iirnotch, tf2sos
+
+    sections = [butter(2, 20, "high", fs=fs, output="sos")]
+    for freq in range(50, fs // 2, 50):
+        sections.append(tf2sos(*iirnotch(freq, freq / 4.0, fs=fs)))  # 4 Hz bant genişliği
+    return np.vstack(sections)
+
+
 def remove_mains(emg: "np.ndarray", fs: int = 1000) -> "np.ndarray":
     """
     20 Hz high-pass + 50 Hz ve harmonikleri (50-450 Hz) için notch filtre.
     Causal çalışır (yalnızca geçmiş örnekler), yani ESP32'ye taşınabilir.
     Kayıt pencerelere bölünmeden ÖNCE, tüm kayda uygulanır: (N örnek, kanal).
     """
-    from scipy.signal import butter, iirnotch, sosfilt, sosfilt_zi, tf2sos
+    from scipy.signal import sosfilt, sosfilt_zi
 
-    sections = [butter(2, 20, "high", fs=fs, output="sos")]
-    for freq in range(50, fs // 2, 50):
-        sections.append(tf2sos(*iirnotch(freq, freq / 4.0, fs=fs)))  # 4 Hz bant genişliği
-    sos = np.vstack(sections)
+    sos = mains_sos(fs)
     emg = np.asarray(emg, dtype=np.float64)
     zi = sosfilt_zi(sos)[:, :, None] * emg[:1][None]
     return sosfilt(sos, emg, axis=0, zi=zi)[0]
