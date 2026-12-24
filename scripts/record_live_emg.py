@@ -192,7 +192,11 @@ def parse_args():
                         help="ESP32 donanımı olmadan simülasyon/demo modunda çalıştırır.")
     parser.add_argument("--check", action="store_true",
                         help="3 saniye veri akışını kontrol et, kalıcı kayıt oluşturma.")
+    parser.add_argument("--session", type=int, default=1, metavar="N",
+                        help="Oturum numarası (varsayılan 1, örn. --session 02)")
     args = parser.parse_args()
+    if args.session < 1:
+        parser.error("--session >= 1")
     if args.guided and (args.trials_per_angle < 1 or not 0 < args.trial_duration < float("inf")):
         parser.error("Tur sayısı ve kayıt süresi pozitif olmalı.")
     return args
@@ -203,7 +207,7 @@ def make_mini_bar(val, max_val=4095, width=6):
     filled = int((val / max_val) * width)
     return "[" + "=" * filled + " " * (width - filled) + "]"
 
-def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, posture="neutral", trial_idx=1, effort="unspecified"):
+def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, posture="neutral", trial_idx=1, effort="unspecified", session=1):
     """
     Kayıt oturumunu çalıştırır ve doğrudan RAW verileri CSV'ye kaydeder.
     """
@@ -214,7 +218,7 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
         "emg1_v,emg2_v,emg3_v,emg4_v,"
         "ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,"
         "ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,"
-        "gesture_label,angle_deg,posture,subject,trial,effort\n"
+        "gesture_label,angle_deg,posture,subject,trial,effort,session\n"
     )
 
     if hasattr(ser, "set_context"):
@@ -287,7 +291,7 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
                             f"{e1_v},{e2_v},{e3_v},{e4_v},"
                             f"{ax},{ay},{az},{gx},{gy},{gz},"
                             f"{ax_g},{ay_g},{az_g},{gx_dps},{gy_dps},{gz_dps},"
-                            f"{gesture},{angle},{posture},{subject},{trial_idx},{effort}\n"
+                            f"{gesture},{angle},{posture},{subject},{trial_idx},{effort},{session:02d}\n"
                         )
                         record_count += 1
                         last_data_time = now
@@ -345,10 +349,12 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
             print(f"[UYARI] Beklenen {EXPECTED_HZ} Hz. Firmware güncel mi, satır kaybı var mı kontrol edin!")
     return record_count
 
-def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_duration=5.0):
+def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_duration=5.0, session=1):
     """
     0°, 45° ve 90° açı durumlarını içeren, operatör kontrollü (Enter ile tetiklenen) rehberli oturum.
     """
+    session_dir = Path(root_data_dir) / subject / f"session_{session:02d}"
+    print(f"Oturum: {session_dir}")
     dur_label = f"{trial_duration:g}"
     print("\n" + "="*75)
     print(f"  NUADA ÇOKLU DENEK & ÇOKLU AÇI REHBERLİ KAYIT SİSTEMİ: [{subject.upper()}]")
@@ -372,12 +378,13 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
     print(f"Toplam Alınacak Kayıt: {len(TARGET_ANGLES)} açı x {trials_per_angle} tekrar x {len(CORE_GESTURES)} hareket = {total_recordings} dosya.")
     input("\nHazırsanız BAŞLAMAK için [ENTER] tuşuna basınız...")
 
-    current_step = 0
     done = set()
-    for file in (Path(root_data_dir) / subject).glob("*/*.csv"):
+    for file in session_dir.glob("*/*.csv"):
         with file.open(encoding="utf8") as stream:
             reader = csv.DictReader(stream)
             row = next(reader)
+            if int(row.get("session", 1)) != session:
+                sys.exit(f"Oturum hatası: {file}")
             key = (int(row["angle_deg"]), int(row["trial"]), row["gesture_label"])
             expected = "none" if key[2]=="rest" else plan[key[1]-1]
             if row["subject"] != subject or row["effort"] != expected or key in done or 1+sum(1 for _ in reader) < EXPECTED_HZ*trial_duration*0.95:
@@ -420,7 +427,7 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
                 print(f">>> {dur_label} SANİYELİK KAYIT ALINIYOR (Sabit tutun)...")
 
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-                folder = os.path.join(root_data_dir, subject, gesture)
+                folder = session_dir / gesture
                 filename = f"{gesture}_deg{angle}_trial{trial}_{ts}.csv"
                 csv_path = os.path.join(folder, filename)
 
@@ -428,7 +435,7 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
                     print("[UYARI] Diskte 50 MB'dan az yer var.")
                 partial = csv_path + ".partial"
                 count = record_trial(ser, partial, gesture=gesture, duration=trial_duration,
-                                     subject=subject, angle=angle, posture="neutral", trial_idx=trial, effort=effort)
+                                     subject=subject, angle=angle, posture="neutral", trial_idx=trial, effort=effort, session=session)
                 if count < EXPECTED_HZ * trial_duration * 0.95:
                     sys.exit("Örnek sayısı düşük. Son kayıt .partial olarak ayrıldı.")
                 os.rename(partial, csv_path)
@@ -439,7 +446,7 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
 
     print("\n" + "="*75)
     print(f"Denek [{subject}] için 0°, 45° ve 90° kayıtları tamamlandı.")
-    print(f"Kayıtlar: {os.path.join(root_data_dir, subject)}")
+    print(f"Kayıtlar: {session_dir}")
     print("="*75)
 
 def main():
@@ -503,7 +510,7 @@ def main():
         if args.guided:
             run_guided_protocol(ser, subject, data_dir,
                                 trials_per_angle=args.trials_per_angle,
-                                trial_duration=args.trial_duration)
+                                trial_duration=args.trial_duration, session=args.session)
         else:
             gesture = args.gesture.lower().strip()
             duration = args.duration
@@ -512,7 +519,7 @@ def main():
             trial = args.trial
 
             if subject != "common":
-                target_dir = os.path.join(data_dir, subject, gesture)
+                target_dir = Path(data_dir) / subject / f"session_{args.session:02d}" / gesture
             else:
                 target_dir = data_dir
 
@@ -535,7 +542,7 @@ def main():
             print("--------------------------------------------------------------------------")
 
             record_trial(ser, csv_path, gesture=gesture, duration=duration, 
-                         subject=subject, angle=angle, posture=posture, trial_idx=trial)
+                         subject=subject, angle=angle, posture=posture, trial_idx=trial, session=args.session)
     finally:
         ser.close()
 
