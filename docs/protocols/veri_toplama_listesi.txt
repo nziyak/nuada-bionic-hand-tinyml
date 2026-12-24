@@ -96,34 +96,42 @@ D) SİNYAL KONTROLÜ
     Düşük hız uyarısı varsa kayda başlamayın.
 
 
-E) KAYIT AKIŞI (kişi başı 30 kayıt, ~5-6 dk)
--------------------------------------------
-[ ] Her kişiye sırayla kod verin: s01, s02, s03...
+E) KAYIT AKIŞI (kişi başı 60 kayıt)
+-----------------------------------
+[ ] Her yeni kişiye sıradaki kodu verin: s06, s07, s08...
+    (s01 pilot kayıttır, tekrar kullanılmaz.)
 [ ] Rehberli kaydı başlatın:
-         python scripts/record_live_emg.py --guided -s s02
+         python scripts/record_live_emg.py --guided -s s06 --trials-per-angle 4
 
-[ ] Script her açıda (0 -> 45 -> 90) 2 tur aldırır; akış her adımda aynıdır:
+[ ] Script her açıda (0 -> 45 -> 90) 4 tur aldırır: 2 rahat, 2 güçlü.
+    Efor sırası kişiye göre değişir, ekranda yazana uyun:
        1. Kolu ekrandaki açıya getirin (0 düz / 45 yarı eğik / 90 dik) -> ENTER.
        2. Ekrandaki hareketi yaptırın, kasılma sabitlenince -> ENTER.
-            - Tur 1: ORTA EFOR (rahat/doğal tutuş, bardak tutar gibi, ~%50)
-            - Tur 2: GÜÇLÜ EFOR (sıkı tutuş, ~%80-90)
-            - REST hareketinde her iki turda da el tamamen gevşektir.
+            - RAHAT EFOR: hareketi tam yapın, belirgin sıkın ama zorlanmayın.
+            - GÜÇLÜ EFOR: aynı hareketi sıkı tutun.
+            - REST: kol destekli, el tamamen gevşek.
        3. 5 saniye hiç bozmadan tutturun (script otomatik bitirir).
        4. Eli gevşetip 2-3 saniye dinlenin, sonraki harekete geçin.
+
+[ ] Script her kayıttan sonra sinyali o kişinin dinlenmesiyle karşılaştırır.
+    [UYARI] çıkarsa sorunu düzeltip ENTER ile tekrar alın.
+    Tekrarda da aynıysa k + ENTER ile kabul edip devam edin.
+    Tekrar alınan eski kayıt silinmez, sonuna .rejected eklenir.
 
     Hareketler: REST (gevşek) | FIST (yumruk) | OPEN_HAND (parmaklar gergin açık)
                 PINCH (başparmak + işaret ucu bastırılı) | POINT (sadece işaret açık)
 
-[ ] Kayıt bozulursa durmayın; açıyı, hareketi ve turu not alıp sonda tek kayıtla yenileyin:
-         python scripts/record_live_emg.py -s s02 -g fist -a 45 -t 1 -d 5
-    (Önce hareketi yaptırın, sonra komutu çalıştırın; beklemeden kaydeder.)
+[ ] Yarıda kalırsa aynı komutu tekrar çalıştırın, kaldığı yerden devam eder.
+[ ] Bitince pedleri sökmeden kayıtları kontrol edin. Kötü olan turu yeni oturuma alın:
+         python scripts/record_live_emg.py --guided -s s06 --session 02 --trials-per-angle 4 --only 45 1
+    (45 = açı, 1 = tur)
 
 
 F) BİTİNCE
 ----------
-[ ] data/s01 klasöründe toplam 30 CSV olduğunu kontrol edin:
-         Windows:  (Get-ChildItem data\s01 -Recurse -Filter *.csv).Count
-         Linux:    ls data/s01/*/*.csv | wc -l
+[ ] data/s06 klasöründe toplam 60 CSV olduğunu kontrol edin:
+         Windows:  (Get-ChildItem data\s06 -Recurse -Filter *.csv).Count
+         Linux:    find data/s06 -name '*.csv' | wc -l
 [ ] data klasörünü yedekleyin.
 [ ] Pedleri sökün, kolu temizleyin.
 [ ] Yeni kişi yoksa İKİ PİLİ DE ÇIKARIN.

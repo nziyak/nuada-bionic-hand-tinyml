@@ -6,7 +6,9 @@ operator-controlled Enter-to-record trigger for zero-stress flawless data collec
 and logs raw labeled datasets for TinyML training. Includes --mock mode for testing without hardware.
 """
 
+import math
 import os
+import statistics
 import sys
 import time
 import random
@@ -27,6 +29,10 @@ except ImportError:
 EXPECTED_HZ = 1000     # Firmware EMG örnekleme hızı
 ACCEL_SCALE = 8192.0  # LSB / g (±4g)
 GYRO_SCALE = 65.5     # LSB / (deg/s) (±500 dps)
+# Sinyal kontrolü (s01-s05 kayıtlarına göre seçilen başlangıç değerleri, kesin sınır değil)
+MIN_ACTIVATION = 2.0  # En aktif kanal / aynı turun dinlenmesi
+MAX_REST_MV = 25.0    # Dinlenmede 50 Hz çıkarıldıktan sonra kalan kas aktivitesi
+MAX_HUM_MV = 15.0     # Dinlenmede 50 Hz ve harmonikleri
 CORE_GESTURES = ["rest", "fist", "open_hand", "pinch", "point"]
 TARGET_ANGLES = [0, 45, 90]
 ANGLE_DESCRIPTIONS = {
@@ -68,37 +74,15 @@ class MockSerialDevice:
         g = self.current_gesture
         ang = self.current_angle
 
-        # Rastgele mikro gürültü
-        n1 = random.randint(-30, 30)
-        n2 = random.randint(-30, 30)
-        n3 = random.randint(-30, 30)
-        n4 = random.randint(-30, 30)
-
-        # Harekete göre dinamik kas aktivasyonu (0-4095 ADC)
-        if g == "rest":
-            e1, e2, e3, e4 = 2048 + n1, 2048 + n2, 2048 + n3, 2048 + n4
-        elif g == "fist":
-            e1 = 3450 + n1 * 2  # FDS yüksek
-            e2 = 3200 + n2 * 2  # FPL yüksek
-            e3 = 2150 + n3
-            e4 = 2400 + n4
-        elif g == "open_hand":
-            e1 = 2100 + n1
-            e2 = 2050 + n2
-            e3 = 3550 + n3 * 2  # ED yüksek
-            e4 = 2300 + n4
-        elif g == "pinch":
-            e1 = 2900 + n1 * 2  # FDS orta
-            e2 = 3400 + n2 * 2  # FPL yüksek
-            e3 = 2100 + n3
-            e4 = 2150 + n4
-        elif g == "point":
-            e1 = 2200 + n1
-            e2 = 2100 + n2
-            e3 = 2800 + n3 * 2
-            e4 = 3300 + n4 * 2  # EI yüksek
-        else:
-            e1, e2, e3, e4 = 2048 + n1, 2048 + n2, 2048 + n3, 2048 + n4
+        # Kanal başına RMS (ADC); sensör çıkışı gibi 0'da kırpılmış, dinlenme tabanı düşük
+        sigma = {
+            "rest": (8, 8, 10, 8),
+            "fist": (150, 110, 60, 90),       # FDS, FPL yüksek
+            "open_hand": (50, 50, 200, 50),   # ED yüksek
+            "pinch": (40, 90, 60, 25),        # FPL yüksek
+            "point": (60, 80, 110, 60),
+        }.get(g, (8, 8, 10, 8))
+        e1, e2, e3, e4 = (min(4095, max(0, int(random.gauss(0, x)))) for x in sigma)
 
         # Açıya göre IMU yerçekimi dağılımı (±4g aralığı, 1g = 8192 LSB)
         if ang == 0:
@@ -354,6 +338,54 @@ def record_trial(ser, csv_path, gesture, duration, subject="common", angle=0, po
             print(f"[UYARI] Beklenen {EXPECTED_HZ} Hz. Firmware güncel mi, satır kaybı var mı kontrol edin!")
     return record_count
 
+def signal_levels(csv_path):
+    """Kanal başına (kas aktivitesi, 50 Hz gürültü) RMS değerlerini mV olarak döndürür.
+
+    50 Hz ve harmonikleri 20 ms'de bir tekrar eder: 1 saniyelik bloklarda 20 fazın
+    ortalaması gürültüyü, kalan kısım kas aktivitesini verir. Ham CSV değişmez.
+    """
+    with open(csv_path, encoding="utf-8") as f:
+        rows = [[int(r[f"emg{c}_raw"]) for c in range(1, 5)] for r in csv.DictReader(f)]
+    mv = 3300 / 4095
+    result = []
+    for channel in zip(*rows):
+        clean, hum = [], []
+        for start in range(0, len(channel) - 999, 1000):
+            block = channel[start:start + 1000]
+            phase = [sum(block[p::20]) / 50 for p in range(20)]
+            mean = sum(phase) / 20
+            clean.append(math.sqrt(sum((v - phase[i % 20]) ** 2 for i, v in enumerate(block)) / 1000))
+            hum.append(math.sqrt(sum((p - mean) ** 2 for p in phase) / 20))
+        if not clean:
+            return None  # 1 saniyeden kısa kayıt
+        result.append((statistics.median(clean) * mv, statistics.median(hum) * mv))
+    return result or None
+
+def check_signal(csv_path, gesture, rest_path):
+    """Kaydı yazdırır; tekrar önerilecek bir sorun varsa açıklamasını, yoksa None döndürür."""
+    levels = signal_levels(csv_path)
+    if levels is None:
+        return None
+    if gesture == "rest":
+        print("Dinlenme: " + " | ".join(f"CH{i} {c:.0f} mV (50 Hz: {h:.0f})" for i, (c, h) in enumerate(levels, 1)))
+        problems = []
+        tense = [f"CH{i}" for i, (c, _) in enumerate(levels, 1) if c > MAX_REST_MV]
+        noisy = [f"CH{i}" for i, (_, h) in enumerate(levels, 1) if h > MAX_HUM_MV]
+        if tense:
+            problems.append(f"{', '.join(tense)} dinlenmede aktif. Kolu destekleyip tamamen gevşetin.")
+        if noisy:
+            problems.append(f"{', '.join(noisy)} 50 Hz gürültülü. Pedleri, kabloları ve laptopun şarjda olmadığını kontrol edin.")
+        return " ".join(problems) or None
+    rest = signal_levels(rest_path) if rest_path else None
+    if rest is None:
+        return None
+    # Çok sessiz kanallarda oran şişmesin diye payda en az 1 mV
+    ratios = [c / max(r, 1.0) for (c, _), (r, _) in zip(levels, rest)]
+    print("Dinlenmeye oran: " + " | ".join(f"CH{i} {r:.1f}x" for i, r in enumerate(ratios, 1)))
+    if max(ratios) < MIN_ACTIVATION:
+        return f"Sinyal zayıf: en aktif kanal dinlenmenin {max(ratios):.1f} katı (hedef en az {MIN_ACTIVATION:g})."
+    return None
+
 def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_duration=5.0, session=1, only=None):
     """
     0°, 45° ve 90° açı durumlarını içeren, operatör kontrollü (Enter ile tetiklenen) rehberli oturum.
@@ -430,23 +462,33 @@ def run_guided_protocol(ser, subject, root_data_dir, trials_per_angle=2, trial_d
                 print(f"Talimat: {g_desc}")
                 print("-"*70)
 
-                input("» Denek hareketi yaptı/hazırsa KAYIT İÇİN [ENTER]'a basınız... ")
-                print(f">>> {dur_label} SANİYELİK KAYIT ALINIYOR (Sabit tutun)...")
+                while True:
+                    input("» Denek hareketi yaptı/hazırsa KAYIT İÇİN [ENTER]'a basınız... ")
+                    print(f">>> {dur_label} SANİYELİK KAYIT ALINIYOR (Sabit tutun)...")
 
-                ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-                folder = session_dir / gesture
-                filename = f"{gesture}_deg{angle}_trial{trial}_{ts}.csv"
-                csv_path = os.path.join(folder, filename)
+                    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    folder = session_dir / gesture
+                    filename = f"{gesture}_deg{angle}_trial{trial}_{ts}.csv"
+                    csv_path = os.path.join(folder, filename)
 
-                if shutil.disk_usage(root_data_dir).free < 50 * 1024**2:
-                    print("[UYARI] Diskte 50 MB'dan az yer var.")
-                partial = csv_path + ".partial"
-                count = record_trial(ser, partial, gesture=gesture, duration=trial_duration,
-                                     subject=subject, angle=angle, posture="neutral", trial_idx=trial, effort=effort, session=session)
-                if count < EXPECTED_HZ * trial_duration * 0.95:
-                    sys.exit("Örnek sayısı düşük. Son kayıt .partial olarak ayrıldı.")
-                os.rename(partial, csv_path)
-                print(f"[TAMAMLANDI] {filename}")
+                    if shutil.disk_usage(root_data_dir).free < 50 * 1024**2:
+                        print("[UYARI] Diskte 50 MB'dan az yer var.")
+                    partial = csv_path + ".partial"
+                    count = record_trial(ser, partial, gesture=gesture, duration=trial_duration,
+                                         subject=subject, angle=angle, posture="neutral", trial_idx=trial, effort=effort, session=session)
+                    if count < EXPECTED_HZ * trial_duration * 0.95:
+                        sys.exit("Örnek sayısı düşük. Son kayıt .partial olarak ayrıldı.")
+                    os.rename(partial, csv_path)
+                    print(f"[TAMAMLANDI] {filename}")
+
+                    rests = sorted((session_dir / "rest").glob(f"rest_deg{angle}_trial{trial}_*.csv"))
+                    problem = check_signal(csv_path, gesture, rests[-1] if rests else None)
+                    if not problem:
+                        break
+                    print(f"[UYARI] {problem}")
+                    if input("Tekrar almak için [ENTER], bu kaydı kabul etmek için [k] + [ENTER]: ").strip().lower() == "k":
+                        break
+                    os.rename(csv_path, csv_path + ".rejected")
 
                 if current_step < total_recordings:
                     print("[TAMAM] Kayıt bitti. Deneğin elini gevşetmesini ve serbest bırakmasını söyleyin.")
