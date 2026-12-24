@@ -134,11 +134,20 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
     # Hem .csv hem .txt dosyalarını ara ve alfabetik sırala
     all_files = sorted(glob.glob(os.path.join(dataset_dir, "**/*.csv"), recursive=True) + \
                        glob.glob(os.path.join(dataset_dir, "**/*.txt"), recursive=True))
-    # temp_repo veya README gibi gereksiz dosyaları hariç tut
-    files = [f for f in all_files if "temp_repo" not in f and "readme" not in f.lower()][:max_files]
-
+    from pathlib import Path
+    root = Path(dataset_dir).resolve()
+    files = []
+    for f in all_files:
+        if "temp_repo" in f or "readme" in f.lower():
+            continue
+        # Explicitly pointing at the pilot folder still allows pilot-only runs.
+        parts = Path(f).resolve().relative_to(root).parts
+        if len(parts) > 1 and (root / parts[0] / "PILOT.md").is_file():
+            continue
+        files.append(f)
+    files = files[:max_files]
     if not files:
-        raise FileNotFoundError(f"'{dataset_dir}' dizininde hiçbir .csv veya .txt veri dosyası bulunamadı!")
+        raise FileNotFoundError(f"{dataset_dir}: Pilot dışı kayıt yok. Pilot için doğrudan data/s01 seçin.")
 
     print(f"[DATA] {len(files)} adet veri dosyası işleniyor (Hızlı eğitim için sınır: {max_files})...")
     all_emg_windows = []
