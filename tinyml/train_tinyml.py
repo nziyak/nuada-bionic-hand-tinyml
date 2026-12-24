@@ -121,7 +121,7 @@ def generate_mock_dataset(num_samples_per_class: int = 150) -> Tuple[Any, Any, A
     return x_emg, x_imu, y, subjects
 
 
-def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, Any, Any]:
+def load_csv_dataset(dataset_dir: str, max_files: int = 1000) -> Tuple[Any, Any, Any, Any]:
     """
     data/ klasöründeki CSV veya TXT (UCI formatı) kayıtlarını okur ve pencerelere ayırır.
     """
@@ -140,9 +140,13 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
     for f in all_files:
         if "temp_repo" in f or "readme" in f.lower():
             continue
-        # Explicitly pointing at the pilot folder still allows pilot-only runs.
+        # Explicitly pointing at pilot / public_emg / deneme folders still works.
         parts = Path(f).resolve().relative_to(root).parts
-        if len(parts) > 1 and (root / parts[0] / "PILOT.md").is_file():
+        if len(parts) > 1 and (
+            (root / parts[0] / "PILOT.md").is_file()
+            or parts[0] in ("public_emg", "deneme")
+            or parts[0].startswith("pilot_")
+        ):
             continue
         files.append(f)
     files = files[:max_files]
@@ -171,17 +175,27 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 16) -> Tuple[Any, Any, A
         else:
             subject_id = os.path.basename(os.path.dirname(fpath))
 
-        # Sütun kontrolü (emg1..emg4, channel1..channel4, ax, ay, az, label/class)
-        emg_cols = [c for c in df.columns if any(k in c.lower() for k in ["emg", "ch", "channel"])][:4]
-        imu_cols = [c for c in df.columns if any(k in c.lower() for k in ["ax", "ay", "az", "acc"])][:3]
+        # Sütun kontrolü: Guided Nuada CSV'lerinde raw ADC + kalibreli ax_g/ay_g/az_g tercih edilir
+        # (esp32s3_hil_benchmark ile aynı ölçek).
+        has_raw_emg = {"emg1_raw", "emg2_raw", "emg3_raw", "emg4_raw"}.issubset(df.columns)
+        if has_raw_emg:
+            emg_cols = ["emg1_raw", "emg2_raw", "emg3_raw", "emg4_raw"]
+        else:
+            emg_cols = [c for c in df.columns if any(k in c.lower() for k in ["emg", "ch", "channel"])][:4]
+
+        if {"ax_g", "ay_g", "az_g"}.issubset(df.columns):
+            imu_cols = ["ax_g", "ay_g", "az_g"]
+        else:
+            imu_cols = [c for c in df.columns if any(k in c.lower() for k in ["ax", "ay", "az", "acc"])][:3]
+
         label_cols = [c for c in df.columns if any(k in c.lower() for k in ["label", "class", "target"])]
 
         if not emg_cols or not label_cols:
             continue
 
         raw_emg = df[emg_cols].values
-        # Otomatik voltaj ölçekleme: Eğer veriler ham V/mikrovolt seviyesindeyse (< 0.05 V), 1000 ile çarparak mV yap
-        if np.max(np.abs(raw_emg)) < 0.05:
+        # Otomatik voltaj ölçekleme: yalnızca ham ADC olmayan eski/V-ölçekli dosyalarda
+        if not has_raw_emg and np.max(np.abs(raw_emg)) < 0.05:
             raw_emg = raw_emg * 1000.0
 
         raw_imu = df[imu_cols].values if len(imu_cols) == 3 else np.zeros((len(df), 3), dtype=np.float32)
@@ -335,7 +349,7 @@ def run_pipeline(args):
     if args.mock or not args.dataset_dir:
         x_emg, x_imu, y, subjects = generate_mock_dataset(num_samples_per_class=args.samples_per_class)
     else:
-        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir)
+        x_emg, x_imu, y, subjects = load_csv_dataset(args.dataset_dir, max_files=args.max_files)
 
     unique, counts = np.unique(y, return_counts=True)
     dist_str = ", ".join([f"{GESTURE_CLASSES.get(u, str(u)).split(' ')[0]}: {c}" for u, c in zip(unique, counts)])
@@ -360,7 +374,16 @@ def run_pipeline(args):
 
     # 3. Train / Test Ayrımı
     if args.split_strategy == "loso":
-        target_subj = str(args.test_subject).zfill(2)
+        uniq_subjs = set(subjects.tolist())
+        raw_t = str(args.test_subject)
+        if raw_t in uniq_subjs:
+            target_subj = raw_t
+        elif raw_t.zfill(2) in uniq_subjs:
+            target_subj = raw_t.zfill(2)
+        elif f"s{raw_t.zfill(2)}" in uniq_subjs:
+            target_subj = f"s{raw_t.zfill(2)}"
+        else:
+            target_subj = raw_t.zfill(2)
         test_idx = np.where(subjects == target_subj)[0]
         train_idx = np.where(subjects != target_subj)[0]
 
@@ -533,6 +556,8 @@ if __name__ == "__main__":
                         help="Model mimarisi: 'mlp' (19 feature) veya 'cnn' (1D-CNN)")
     parser.add_argument("--dataset_dir", type=str, default="", metavar="DIR",
                         help="CSV veri setinin bulunduğu klasör yolu")
+    parser.add_argument("--max_files", type=int, default=1000, metavar="N",
+                        help="Okunacak en fazla dosya sayısı (varsayılan: 1000)")
     parser.add_argument("--epochs", type=int, default=25, metavar="N",
                         help="Eğitim epok sayısı")
     parser.add_argument("--batch_size", type=int, default=32, metavar="N",

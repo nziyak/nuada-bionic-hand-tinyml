@@ -149,7 +149,15 @@ def make_splits(y: np.ndarray, subjects: np.ndarray, args) -> List[Tuple[str, np
         args.split_strategy = "random"
 
     if args.split_strategy == "loso":
-        target = str(args.test_subject).zfill(2)
+        raw_t = str(args.test_subject)
+        if raw_t in uniq:
+            target = raw_t
+        elif raw_t.zfill(2) in uniq:
+            target = raw_t.zfill(2)
+        elif f"s{raw_t.zfill(2)}" in uniq:
+            target = f"s{raw_t.zfill(2)}"
+        else:
+            target = raw_t.zfill(2)
         if target not in uniq:
             print(f"[UYARI] '{target}' deneği yok (mevcut: {uniq}). İlk denek kullanılıyor: {uniq[0]}")
             target = uniq[0]
@@ -812,7 +820,7 @@ def parse_args(argv=None):
         formatter_class=lambda prog: argparse.HelpFormatter(prog, max_help_position=34),
     )
     p.add_argument("--dataset_dir", type=str, default="", metavar="DIR", help="Veri klasörü (UCI .txt veya Nuada .csv)")
-    p.add_argument("--max_files", type=int, default=16, metavar="N", help="Okunacak en fazla dosya sayısı")
+    p.add_argument("--max_files", type=int, default=1000, metavar="N", help="Okunacak en fazla dosya sayısı")
     p.add_argument("--mock", action="store_true", help="Sentetik veri kullan")
     p.add_argument("--samples_per_class", type=int, default=150, metavar="N", help="Mock: sınıf başına pencere")
     p.add_argument("--feature_set", choices=["universal", "hudgins"], default="universal", metavar="SET",
