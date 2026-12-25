@@ -43,7 +43,7 @@ graph TD
 
     subgraph AFE_STAGE ["2. Analog Front-End (AFE)"]
         AMP["4x TL084 sEMG Sensor Modules (±9V Dual Battery Supply)"]
-        DIVIDER["Resistive Voltage Dividers (4.7k / 10k -> 0-2.4V Max)"]
+        DIVIDER["Resistive Voltage Dividers (10k top / 4.7k to GND -> 0-2.4V Max)"]
     end
 
     subgraph MCU_STAGE ["3. Embedded System (ESP32-S3 Dual-Core FreeRTOS)"]

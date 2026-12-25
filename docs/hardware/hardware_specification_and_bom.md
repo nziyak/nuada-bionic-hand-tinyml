@@ -3,7 +3,7 @@
 
 This document establishes the finalized, production-ready embedded hardware blueprint for the **Nuada** bionic prosthesis system. Based on faculty advisory guidance, the architecture is engineered to be **100% off-the-shelf, modular, solderless, and dry-electrode native**, eliminating custom analog prototyping risks while focusing engineering effort directly on TinyML execution and real-time inference.
 
-> **Update – Sensor Change:** The AD8232 modification plan has been **cancelled**. The project now uses **4x ready-made sEMG sensor modules** powered from a **±5V dual supply** through the [4-Channel sEMG & Power Distribution Hub](emg_dagitim_karti_pertinaks_plani.md). Sensor outputs reach the ESP32-S3 through a per-channel **input protection stage** (10 kΩ / 20 kΩ divider or Schottky clamp) so the ADC pins never exceed 3.3V. AD8232-specific notes below are kept for reference; where they conflict, the hub document takes precedence.
+> **Update – Sensor Change:** The AD8232 modification plan has been **cancelled**. The project now uses **4x ready-made sEMG sensor modules** powered from **two 9V batteries (±9V)**, or ±5V on the bench, through the [4-Channel sEMG & Power Distribution Hub](emg_dagitim_karti_pertinaks_plani.md). Sensor outputs reach the ESP32-S3 through a per-channel **input protection stage** (**10 kΩ / 4.7 kΩ divider**, max ~2.4V at the ADC) so the ADC pins never exceed 3.3V. AD8232-specific notes below are kept for reference; where they conflict, the hub document takes precedence.
 
 ---
 
@@ -24,8 +24,8 @@ The entire 4-channel sEMG + 6-axis IMU + TinyML hardware pipeline is procured fo
 | Qty | Component | Technical Function / Model | Estimated Cost (TRY) | Estimated Cost (USD) |
 |---|---|---|---|---|
 | **1x** | **ESP32-S3 Development Board** | Dual-core Xtensa LX7 @ 240 MHz, AI Vector Instructions, 512 KB SRAM, 2x SPI, I2C, 12-bit ADC1 *(ESP32-S3 DevKitC-1 or Seeed Studio XIAO ESP32-S3)* | ~₺220 - ₺280 | ~$7.50 |
-| **4x** | **Ready-Made sEMG Sensor Modules** | Dual-supply (±Vs, operated at ±5V) surface EMG sensor modules with SIG output. Powered via the [4-Ch sEMG Hub](emg_dagitim_karti_pertinaks_plani.md). *(Replaces the cancelled AD8232 modification plan.)* | — | — |
-| **4+4** | **10 kΩ + 20 kΩ Resistors** | Per-channel voltage divider protecting ESP32-S3 ADC inputs from >3.3V sensor output. | ~₺10 | ~$0.30 |
+| **4x** | **Ready-Made sEMG Sensor Modules** | Dual-supply (±Vs, operated at ±9V from two 9V batteries) surface EMG sensor modules with SIG output. Powered via the [4-Ch sEMG Hub](emg_dagitim_karti_pertinaks_plani.md). *(Replaces the cancelled AD8232 modification plan.)* | — | — |
+| **4+4** | **10 kΩ + 4.7 kΩ Resistors** | Per-channel voltage divider protecting ESP32-S3 ADC inputs from >3.3V sensor output (10 kΩ top, 4.7 kΩ to GND; 7.5V → ~2.4V). | ~₺10 | ~$0.30 |
 | **1x** | **MPU-6050 6-Axis IMU Module** | 3-axis accelerometer + 3-axis gyroscope with integrated DMP, I2C Fast-Mode interface. | ~₺70 - ₺90 | ~$2.50 |
 | **1 Tube** | **Medical Conductive Gel (250 ml)** | Medical EKG/Ultrasound conductive gel applied in micro-droplets on snaps for multi-subject clean data acquisition without single-use pad waste. | ~₺35 - ₺50 | ~$1.20 |
 | **1 Pk** | **Stainless-Steel Snap Fasteners** | 3.7 mm / 4 mm male/female metal snaps perching through the armband to form reusable **snap electrodes**. | ~₺25 - ₺40 | ~$1.00 |
@@ -115,13 +115,13 @@ All modules operate natively from the ESP32-S3's regulated 3.3 V rail. No extern
 
 | Subsystem | Peripheral Module | Module Pin | ESP32-S3 Target Pin | Pin Function / Hardware Channel | Electrical Notes |
 |---|---|---|---|---|---|
-| **Power** | 4x sEMG Sensors (via Hub) | `+Vs` / `-Vs` | *Not Connected* | External ±5V Dual Supply | Never connected to any ESP32-S3 pin. |
+| **Power** | 4x sEMG Sensors (via Hub) | `+Vs` / `-Vs` | *Not Connected* | External Dual Supply (±9V batteries / ±5V bench) | Never connected to any ESP32-S3 pin. |
 | **Power** | MPU-6050 | `VCC` | **3V3** | Regulated 3.3V Power Bus | Onboard MCU LDO regulator. |
 | **Power** | Hub + MPU-6050 | `GND` | **GND** | System Common Ground | Sensor GND and ESP32 GND must be common. |
-| **sEMG CH1** | Sensor 1 - FDS (via Hub) | `SIG` | **GPIO 1** | ADC1_CH0 (Analog Input) | Through divider/clamp; must stay within 0 – 3.3 V. |
-| **sEMG CH2** | Sensor 2 - FPL (via Hub) | `SIG` | **GPIO 2** | ADC1_CH1 (Analog Input) | Through divider/clamp; must stay within 0 – 3.3 V. |
-| **sEMG CH3** | Sensor 3 - ED (via Hub) | `SIG` | **GPIO 3** | ADC1_CH2 (Analog Input) | Through divider/clamp; must stay within 0 – 3.3 V. |
-| **sEMG CH4** | Sensor 4 - FCU/EI (via Hub) | `SIG` | **GPIO 4** | ADC1_CH3 (Analog Input) | Through divider/clamp; must stay within 0 – 3.3 V. |
+| **sEMG CH1** | Sensor 1 - FDS (via Hub) | `SIG` | **GPIO 1** | ADC1_CH0 (Analog Input) | Through 10k/4.7k divider; must stay within 0 – 3.3 V. |
+| **sEMG CH2** | Sensor 2 - FPL (via Hub) | `SIG` | **GPIO 2** | ADC1_CH1 (Analog Input) | Through 10k/4.7k divider; must stay within 0 – 3.3 V. |
+| **sEMG CH3** | Sensor 3 - ED (via Hub) | `SIG` | **GPIO 3** | ADC1_CH2 (Analog Input) | Through 10k/4.7k divider; must stay within 0 – 3.3 V. |
+| **sEMG CH4** | Sensor 4 - FCU/EI (via Hub) | `SIG` | **GPIO 4** | ADC1_CH3 (Analog Input) | Through 10k/4.7k divider; must stay within 0 – 3.3 V. |
 | **Kinematics**| MPU-6050 IMU | `SDA` | **GPIO 8** | I2C Data (SDA) | Internal pull-up enabled; 400 kHz Fast-Mode. |
 | **Kinematics**| MPU-6050 IMU | `SCL` | **GPIO 9** | I2C Clock (SCL) | Internal pull-up enabled; 400 kHz Fast-Mode. |
 | **Unused** | All AD8232 Modules | `LO+`, `LO-`, `SDN` | *Not Connected* | Leads-Off / Shutdown | Left floating (open circuit). |

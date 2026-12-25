@@ -19,16 +19,18 @@ Sistem harici simetrik güç kaynağından (UNI-T) ve ESP32-S3'ün dahili hatlar
 
 ### B. Pin Bağlantı Şeması
 
+> **Gerilim bölücü zorunludur:** Her `SIG` hattı ESP32'ye **10 kΩ (üst) / 4.7 kΩ (GND'ye)** bölücü üzerinden gider. Tablodaki GPIO'ya bölücünün orta noktası bağlanır, `SIG` doğrudan bağlanmaz.
+
 | Modül / Sensör | Modül Pini | Bağlanacağı Yer | Fonksiyon / Protokol |
 | :--- | :--- | :--- | :--- |
 | **EMG CH1** (FDS - Parmak Bükücü) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH1** | `SIG` | **ESP32 GPIO 1** | ADC1_CH0 (0.0 V - 3.3 V Ham Analog) |
+| **EMG CH1** | `SIG` | **ESP32 GPIO 1** | ADC1_CH0 (10k/4.7k bölücü sonrası, en fazla ~2.4 V) |
 | **EMG CH2** (FPL - Başparmak Bükücü) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH2** | `SIG` | **ESP32 GPIO 2** | ADC1_CH1 (0.0 V - 3.3 V Ham Analog) |
+| **EMG CH2** | `SIG` | **ESP32 GPIO 2** | ADC1_CH1 (10k/4.7k bölücü sonrası, en fazla ~2.4 V) |
 | **EMG CH3** (ED - Parmak Açıcı) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH3** | `SIG` | **ESP32 GPIO 3** | ADC1_CH2 (0.0 V - 3.3 V Ham Analog) |
+| **EMG CH3** | `SIG` | **ESP32 GPIO 3** | ADC1_CH2 (10k/4.7k bölücü sonrası, en fazla ~2.4 V) |
 | **EMG CH4** (FCU / EI - Bilek/İşaret) | `+Vs`, `GND`, `-Vs` | Breadboard +5V, GND, -5V | Güç Beslemesi |
-| **EMG CH4** | `SIG` | **ESP32 GPIO 4** | ADC1_CH3 (0.0 V - 3.3 V Ham Analog) |
+| **EMG CH4** | `SIG` | **ESP32 GPIO 4** | ADC1_CH3 (10k/4.7k bölücü sonrası, en fazla ~2.4 V) |
 | **MPU-6050** | `VCC` | **ESP32 3V3** | 3.3V Regüle Güç |
 | **MPU-6050** | `GND` | **ESP32 GND** | Ortak Toprak |
 | **MPU-6050** | `SDA` | **ESP32 GPIO 8** | I2C Data (400 kHz Fast-Mode) |
