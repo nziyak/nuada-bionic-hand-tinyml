@@ -1,10 +1,10 @@
-# Sensör arızası ve tamir süreci (25-31 Aralık 2026)
+# Sensör arızası ve tamir süreci (25 Aralık 2026 - 1 Ocak 2027)
 
 Final sunumu için kaynak notu. Görseller `gorseller/` klasöründe, sırayla numaralı.
 
 ## Kısa özet
 
-Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızalandı. İkisinde de C1 kapasitörü yanmıştı. Kapasitörler değiştirildi, iki pili birlikte kesen bir anahtar eklendi, sensörler aşama aşama test edilip karta lehimlendi. 31 Aralık'taki son ölçümde tamirli sensörler sağlamlara yakın sonuç verdi. Yeni sensörler gelene kadar kayda bunlarla devam ediliyor.
+Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızalandı. İkisinde de C1 kapasitörü yanmıştı. Kapasitörler değiştirildi, iki pili birlikte kesen bir anahtar eklendi, sensörler aşama aşama test edilip karta lehimlendi. 31 Aralık'taki son ölçümde tamirli sensörler sağlamlara yakın sonuç verdi. Aynı akşam dört kanal birlikte denendi ve kayda başlandı. 1 Ocak itibarıyla tamirli sensörlerle 4 kişiden 120 kayıt alındı (s07-s10).
 
 ## Zaman çizelgesi
 
@@ -19,6 +19,8 @@ Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızal
 | 31 Aralık sabah | Tamirliler breadboard'da kasla ölçüldü | Yumruk sinyali sağlam gibi, 50 Hz yüksek |
 | 31 Aralık öğle | Tamirliler kısa kablolarla karta bağlandı | 50 Hz düştü, dinlenme gürültüsü sınırın biraz üstünde |
 | 31 Aralık 15:20 civarı | Tamirliler doğrudan karta lehimlendi | Dört kanal da sınırların içinde |
+| 31 Aralık akşam | Dört kanal aynı anda denendi, s07 ve s08 kaydedildi | Her hareket beklenen kanalda görüldü; 30 + 30 kayıt |
+| 1 Ocak | s09 ve s10 kaydedildi | 30 + 30 kayıt; s09'da kanal 3 gürültülü |
 
 ## 1. Arıza
 
@@ -99,6 +101,14 @@ Bağlantı şekli değiştikçe (mV, RMS, üç tekrarın ortalaması):
 
 ![Son durum grafiği](gorseller/17-grafik-son-durum.png)
 
+### 4.4 Gerçek kayıtlarda (31 Aralık - 1 Ocak)
+
+Dört kişi, kişi başı 30 kayıt (3 açı × 5 hareket × 2 efor). Hepsi 1000 Hz, geçerli kayıtlarda kayıp paket ve doyma yok. Kanal 2 ve 3 tamirli sensörler.
+
+- **s09:** Kanal 3'te 50 Hz 21-37 mV, sınırın (15 mV) üstünde. Filtreden sonra dinlenmede 6-10 mV kaldı, bu haliyle kaydedildi.
+- **s10:** Aynı kanal yeni pedlerle çoğu kayıtta 15 mV'nin altında. Bu yüzden s09'daki gürültünün sensörden değil, ped veya bağlantıdan gelmiş olması daha olası; kesin gösterilmedi.
+- Kişi bazında ayrıntı: `data/s07`-`data/s10` içindeki `NOTLAR.md` dosyaları.
+
 ## 5. Filtre nasıl uygulanıyor?
 
 Kayıtlar her zaman **ham** saklanıyor. 20 Hz altını ve 50 Hz ile katlarını temizleyen filtre sonradan bilgisayarda çalışıyor ve **bütün verilere aynı şekilde** uygulanıyor: eski kayıtlar, tamirli sensörler ve gelecek yeni sensörler. Tamirlilere özel bir filtre yok.
@@ -113,15 +123,16 @@ Eski beş deneğin (s02-s06) kanal 2 ve 3 verisine, tamirlilerin **kısa kablo a
 | Kişiden 15 sn/hareket kalibrasyon | 0,586 | 0,581 |
 | Yalnızca kişinin kendi verisi | 0,626 | 0,616 |
 
-Belirgin bir düşüş görülmedi. İlk satırdaki artış iyileşme değil, rastgele dalgalanma sayılmalı. Bu yalnızca beş kişilik bir simülasyon; gerçek sonuç yeni kayıtlarla görülecek.
+Belirgin bir düşüş görülmedi. İlk satırdaki artış iyileşme değil, rastgele dalgalanma sayılmalı. Bu yalnızca beş kişilik bir simülasyon.
+
+**Yeni kayıtlarla (ön sonuç):** Tamirli sensörlerle kaydedilen s07-s10'da kalibrasyonsuz F1 0,36-0,56, yalnızca kişinin kendi verisiyle 0,61-0,96 çıktı. Kişiler farklı olduğu için bu, tamirli ile sağlam sensörün doğrudan kıyası değildir. Ayrıntı: [`../notlar.md`](../notlar.md).
 
 ## 7. Sınırlar ve açık noktalar
 
-- Kanallar tek tek ölçüldü; dört kanal aynı anda henüz denenmedi (31 Aralık 15:45 itibarıyla).
-- Kas testleri tek kişide, tek hareketle yapıldı.
+- Bölüm 4.2 ve 4.3'teki ölçümler kanal kanal, tek kişide ve tek hareketle yapıldı. Dört kanal birlikte sonradan denendi (bölüm 4.4).
 - 50 Hz, lehimden sonra sağlam sensörde de öğlene göre yükseldi (sağlam-1: 1,7 → 6,5 mV). Sebebi bilinmiyor, 15 mV sınırının altında.
 - Tamirlilerin breadboard'daki sırası (1/2) ile karttaki adları (A/B) kesin eşleştirilemedi.
-- Tamirli sensörlerle alınan kayıtlar ayrıca işaretlenecek; hoca uygun görmezse çıkarılabilir.
+- Tamirli sensörlerle alınan kayıtlar ayrı işaretlendi (`data/sXX/NOTLAR.md`). Hoca bu sensörlerle devam edilmesini uygun gördü.
 
 ## 8. Slayt önerisi
 
@@ -136,4 +147,4 @@ Belirgin bir düşüş görülmedi. İlk satırdaki artış iyileşme değil, ra
 ## Kaynaklar
 
 - Ölçüm kayıtları ve ayrıntılı notlar: `data/pilot_kapasitor_sonrasi_sensor_testi_20261230/` (`NOTLAR.md`; git'e dahil değil, yalnızca yerelde)
-- Arıza fotoğrafı ve osiloskop videosu: `images/broken-sensor/`
+- Arıza fotoğrafı: `images/broken-sensor/` (osiloskop videosu git'e dahil değil, yalnızca yerelde)
