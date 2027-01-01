@@ -1,10 +1,10 @@
-# Sensör arızası ve tamir süreci (25 Aralık 2026 - 1 Ocak 2027)
+# Sensör arızası ve tamir süreci (25 Aralık 2026 - 2 Ocak 2027)
 
 Final sunumu için kaynak notu. Görseller `gorseller/` klasöründe, sırayla numaralı.
 
 ## Kısa özet
 
-Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızalandı. İkisinde de C1 kapasitörü yanmıştı. Kapasitörler değiştirildi, iki pili birlikte kesen bir anahtar eklendi, sensörler aşama aşama test edilip karta lehimlendi. 31 Aralık'taki son ölçümde tamirli sensörler sağlamlara yakın sonuç verdi. Aynı akşam dört kanal birlikte denendi ve kayda başlandı. 1 Ocak itibarıyla tamirli sensörlerle 4 kişiden 120 kayıt alındı (s07-s10).
+Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızalandı. İkisinde de C1 kapasitörü yanmıştı. Kapasitörler değiştirildi, iki pili birlikte kesen bir anahtar eklendi, sensörler aşama aşama test edilip karta lehimlendi. 31 Aralık'taki son ölçümde tamirli sensörler sağlamlara yakın sonuç verdi. Aynı akşam dört kanal birlikte denendi ve kayda başlandı. 2 Ocak itibarıyla tamirli sensörlerle 9 kişiden 270 kayıt alındı (s07-s15).
 
 ## Zaman çizelgesi
 
@@ -21,6 +21,7 @@ Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızal
 | 31 Aralık 15:20 civarı | Tamirliler doğrudan karta lehimlendi | Dört kanal da sınırların içinde |
 | 31 Aralık akşam | Dört kanal aynı anda denendi, s07 ve s08 kaydedildi | Her hareket beklenen kanalda görüldü; 30 + 30 kayıt |
 | 1 Ocak | s09, s10, s11 ve s12 kaydedildi | Kişi başı 30 kayıt; s09'da kanal 3 gürültülü |
+| 1 Ocak gece (2 Ocak 00:16'ya kadar) | s13, s14 ve s15 kaydedildi | Kişi başı 30 kayıt; s14'ün sinyali zayıf. s16'da pedler yapışmadı, kayıt alınmadı |
 
 ## 1. Arıza
 
@@ -101,20 +102,23 @@ Bağlantı şekli değiştikçe (mV, RMS, üç tekrarın ortalaması):
 
 ![Son durum grafiği](gorseller/17-grafik-son-durum.png)
 
-### 4.4 Gerçek kayıtlarda (31 Aralık - 1 Ocak)
+### 4.4 Gerçek kayıtlarda (31 Aralık - 2 Ocak)
 
-Altı kişi (s07-s12), kişi başı 30 kayıt (3 açı × 5 hareket × 2 efor). Hepsi 1000 Hz, geçerli kayıtlarda kayıp paket ve doyma yok. Kanal 2 ve 3 tamirli sensörler.
+Dokuz kişi (s07-s15), kişi başı 30 kayıt (3 açı × 5 hareket × 2 efor). Hepsi 1000 Hz, geçerli kayıtlarda kayıp paket ve doyma yok. Kanal 2 ve 3 tamirli sensörler.
 
 - **s09:** Kanal 3'te 50 Hz 21-37 mV, sınırın (15 mV) üstünde. Filtreden sonra dinlenmede 6-10 mV kaldı, bu haliyle kaydedildi.
 - **s10:** Aynı kanal yeni pedlerle çoğu kayıtta 15 mV'nin altında. Bu yüzden s09'daki gürültünün sensörden değil, ped veya bağlantıdan gelmiş olması daha olası; kesin gösterilmedi.
 - **s11 ve s12:** Kanal 3'te 50 Hz en çok 11 ve 17 mV. s12'de sınırın biraz üstüne çıktı, filtreden sonra dinlenmede 4-5 mV kaldı.
-- Kişi bazında ayrıntı: `data/s07`-`data/s12` içindeki `NOTLAR.md` dosyaları.
+- **s13 ve s15:** Kayıt boyunca 50 Hz bütün kanallarda 15 mV'nin altında. s15'in sinyali dokuz kişinin en güçlüsü.
+- **s14:** İlk denemede kanal 3'te 50 Hz 13-18 mV ve hareketler zayıftı; ikinci denemede 50 Hz 9 mV'nin altına indi, asıl kayıtta 4-14 mV kaldı. Güçlü hareketlerdeki sinyal yine de dokuz kişinin en düşüğü (37 mV, diğerleri 44-189 mV). Dört kanal da çalışıyordu ve hemen sonraki kişide (s15) aynı sensörler çok güçlü sinyal verdi, bu yüzden sensör arızası olası değil. Kıl ve deri altı yağ tabakası olası açıklama, ölçülmedi.
+- **s16:** Kollardaki kıllar yüzünden pedler yapışmadı. Kayıt alınmadan vazgeçildi, veri setinde yok.
+- Kişi bazında ayrıntı: `data/s07`-`data/s15` içindeki `NOTLAR.md` dosyaları.
 
 ## 5. Filtre nasıl uygulanıyor?
 
 Kayıtlar her zaman **ham** saklanıyor. 20 Hz altını ve 50 Hz ile katlarını temizleyen filtre sonradan bilgisayarda çalışıyor ve **bütün verilere aynı şekilde** uygulanıyor: eski kayıtlar, tamirli sensörler ve gelecek yeni sensörler. Tamirlilere özel bir filtre yok.
 
-500 Hz'deki dar gürültü tepesi için ek bir filtre de denendi. 11 kişinin ortalama F1'i çok az değişti (SVM 0,489 → 0,499), filtre seçilirken verisi kullanılmamış s11'de 0,62 → 0,64, s12'de 0,63 → 0,62 oldu. Belirgin fayda görülmediği için proje koduna eklenmedi (ön sonuç).
+500 Hz'deki dar gürültü tepesi için ek bir filtre de denendi. 14 kişinin ortalama F1'i çok az değişti (kalibrasyonsuz SVM 0,509 → 0,519, yalnızca kişinin verisiyle 0,745 → 0,743). Filtre seçilirken verisi kullanılmamış beş kişide (s11-s15) sonuç karışık: kalibrasyonsuz SVM s14'te 0,36 → 0,40 yükseldi, s15'te 0,68 → 0,63 düştü. Belirgin fayda görülmediği için proje koduna eklenmedi (ön sonuç).
 
 ## 6. Tamirli sensörler modeli etkiler mi? (simülasyon)
 
@@ -128,7 +132,7 @@ Eski beş deneğin (s02-s06) kanal 2 ve 3 verisine, tamirlilerin **kısa kablo a
 
 Belirgin bir düşüş görülmedi. İlk satırdaki artış iyileşme değil, rastgele dalgalanma sayılmalı. Bu yalnızca beş kişilik bir simülasyon.
 
-**Yeni kayıtlarla (ön sonuç):** Tamirli sensörlerle kaydedilen s07-s12'de kalibrasyonsuz F1 0,42-0,71, yalnızca kişinin kendi verisiyle 0,61-0,96 çıktı. Kişiler farklı olduğu için bu, tamirli ile sağlam sensörün doğrudan kıyası değildir. Ayrıntı: [`../notlar.md`](../notlar.md).
+**Yeni kayıtlarla (ön sonuç):** Tamirli sensörlerle kaydedilen s07-s15'te kalibrasyonsuz F1 0,37-0,72, yalnızca kişinin kendi verisiyle 0,61-0,96 çıktı. Kişiler farklı olduğu için bu, tamirli ile sağlam sensörün doğrudan kıyası değildir. Ayrıntı: [`../notlar.md`](../notlar.md).
 
 ## 7. Sınırlar ve açık noktalar
 
