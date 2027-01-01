@@ -36,12 +36,13 @@ Eski 5 kişide (s02-s06) aynı sırayla 0,39 / 0,59 / 0,63.
 
 **Konuşma notu**
 
-> Modelimizi önce hiç görmediği kişilerde denedik. F1 puanı ortalama 0,46 çıktı. Rastgele tahminin iki katından fazla ama günlük kullanım için yeterli değil. Çünkü herkesin kas yapısı ve hareketi yapışı farklı. Sonra kişiden hareket başına 15 saniye, toplam 75 saniye örnek aldık. Puan 0,78'e, sadece kişinin kendi verisiyle eğitince 0,83'e çıktı. Yani protezi takan kişi yaklaşık bir dakikalık bir kalibrasyon yaparsa sistem onu çok daha iyi tanıyor.
+> Modelimizi önce hiç görmediği kişilerde denedik. F1 puanı ortalama 0,46 çıktı. Rastgele tahminin iki katından fazla ama günlük kullanım için yeterli değil. Çünkü herkesin kas yapısı ve hareketi yapışı farklı. Sonra kişiden hareket başına 15 saniye, toplam 75 saniye örnek aldık. Puan 0,78'e, sadece kişinin kendi verisiyle eğitince 0,83'e çıktı. Yani protezi takan kişi 75 saniyelik bir kalibrasyon kaydı verirse sistem onu çok daha iyi tanıyor.
 
 **Sorulabilecekler**
 
 - **Aynı veriyle mi test ettiniz?** Hayır. Kişinin kayıtlarının yarısıyla eğittik, görmediği diğer yarısıyla test ettik.
 - **Başka gün de çalışır mı?** Bu sonuçlar aynı oturumdan. Pedler yeniden takılınca düşmesini bekliyoruz, bu bir sınırlamamız.
+- **2. sunumda "1-rep few-shot calibration" demiştiniz, şimdi neden 15 saniye?** (2. sunum, slayt 7) Planımız hareket başına tek tekrardı. Denemede her kol açısından (0°, 45°, 90°) birer tane olmak üzere hareket başına üç kayıt kullandık: 3 × 5 sn = 15 sn. Böylece kalibrasyon üç açıyı da görüyor.
 - **Neden herkeste aynı değil?** Kişiye göre 0,61 ile 0,96 arasında değişiyor. Sinyal gürültüsü ve kasılma gücü etkili olabilir, bunu kesin ayıramadık.
 
 **Kanıtın sınırı** — Az kişi, tek oturum. "15 saniyede öğreniyor" demeyin, süre hareket başınadır. s07-s09'un kalibrasyon satırları s10 eklenmeden önce hesaplandı. Hesap: `tinyml/compare_calibration.py`.
