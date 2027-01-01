@@ -16,6 +16,36 @@
 - **Hareket tanıma** için S01 ile eğitilen modeli ve çok kişili modeli aynı görülmemiş kişilerde karşılaştırın. Her test kişisini eğitimden tamamen çıkarın (LOSO). Her iki modelde de standartlaştırma parametrelerini yalnızca eğitim verisinden hesaplayın. Kişi başına makro F1 ve rahat yumrukların ne sıklıkla dinlenme olarak sınıflandığını raporlayın.
 - **Oransal kontrol** için sabit modelle, ortak ölçek ve ilk kullanımda ayrı kayıttan belirlenen kişisel ölçeği karşılaştırın. Kullanıcının hedef kapanma oranını takip ederken yaptığı ortalama mutlak hatayı ölçün. Test kayıtlarını kalibrasyonda kullanmayın.
 
+## Yeni kullanıcıda kalibrasyon
+
+> **Ön sonuç (1 Ocak 2027).** Sayılar 9 Ocak'taki son karşılaştırmadan sonra güncellenecek. Son slaytta yalnızca 4 yeni kişiyi değil, bütün kişilerin ortalamasını verin.
+
+**Slayt önerisi** — Başlık: "Yeni kullanıcıda kısa kalibrasyon gerekiyor". Slaytta az yazı olsun, anlatım konuşmada kalsın.
+
+- **Anahtar kelimeler:** hiç görülmemiş kişi · kişi farkı · hareket başına 15 sn · toplam 75 sn · F1 0,46 → 0,83
+- **Grafik:** üç çubuk (kalibrasyonsuz, genel model + kişinin verisi, sadece kişinin verisi). 0,20'ye "rastgele tahmin" çizgisi, çubukların üstüne kişi başı noktalar.
+- **Görsel:** kolda elektrotlar olan bir fotoğraf ya da küçük akış: tak → 75 sn kalibrasyon → kullan.
+
+| SVM, yalnızca EMG, makro F1 | s07 | s08 | s09 | s10 | 4 kişi ort. |
+|---|---|---|---|---|---|
+| Kalibrasyonsuz (kişi eğitimde yok) | 0,56 | 0,47 | 0,43 | 0,36 | 0,46 |
+| Genel model + kişinin verisi | 0,89 | 0,93 | 0,57 | 0,74 | 0,78 |
+| Sadece kişinin verisi | 0,96 | 0,96 | 0,61 | 0,77 | 0,83 |
+
+Eski 5 kişide (s02-s06) aynı sırayla 0,39 / 0,59 / 0,63.
+
+**Konuşma notu**
+
+> Modelimizi önce hiç görmediği kişilerde denedik. F1 puanı ortalama 0,46 çıktı. Rastgele tahminin iki katından fazla ama günlük kullanım için yeterli değil. Çünkü herkesin kas yapısı ve hareketi yapışı farklı. Sonra kişiden hareket başına 15 saniye, toplam 75 saniye örnek aldık. Puan 0,78'e, sadece kişinin kendi verisiyle eğitince 0,83'e çıktı. Yani protezi takan kişi yaklaşık bir dakikalık bir kalibrasyon yaparsa sistem onu çok daha iyi tanıyor.
+
+**Sorulabilecekler**
+
+- **Aynı veriyle mi test ettiniz?** Hayır. Kişinin kayıtlarının yarısıyla eğittik, görmediği diğer yarısıyla test ettik.
+- **Başka gün de çalışır mı?** Bu sonuçlar aynı oturumdan. Pedler yeniden takılınca düşmesini bekliyoruz, bu bir sınırlamamız.
+- **Neden herkeste aynı değil?** Kişiye göre 0,61 ile 0,96 arasında değişiyor. Sinyal gürültüsü ve kasılma gücü etkili olabilir, bunu kesin ayıramadık.
+
+**Kanıtın sınırı** — Az kişi, tek oturum. "15 saniyede öğreniyor" demeyin, süre hareket başınadır. s07-s09'un kalibrasyon satırları s10 eklenmeden önce hesaplandı. Hesap: `tinyml/compare_calibration.py`.
+
 ## References
 
 [1] E. Scheme and K. Englehart, “Training Strategies for Mitigating the Effect of Proportional Control on Classification in Pattern Recognition Based Myoelectric Control,” *Journal of Prosthetics and Orthotics*, vol. 25, no. 2, pp. 76–83, 2013. [DOI](https://doi.org/10.1097/JPO.0b013e318289950b) · [PubMed](https://pubmed.ncbi.nlm.nih.gov/23894224/) · [Tam metin](https://pmc.ncbi.nlm.nih.gov/articles/PMC3719876/)
