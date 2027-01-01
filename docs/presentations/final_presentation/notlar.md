@@ -18,34 +18,32 @@
 
 ## Yeni kullanıcıda kalibrasyon
 
-> **Ön sonuç (1 Ocak 2027).** Sayılar 9 Ocak'taki son karşılaştırmadan sonra güncellenecek. Son slaytta yalnızca 4 yeni kişiyi değil, bütün kişilerin ortalamasını verin.
+> **Ön sonuç (1 Ocak 2027).** Sayılar 9 Ocak'taki son karşılaştırmadan sonra güncellenecek. Son slaytta yalnızca yeni kişileri değil, bütün kişilerin ortalamasını verin. Aşağıdaki sayılar 11 kişiyle (s02-s12) hesaplandı.
 
 **Slayt önerisi** — Başlık: "Yeni kullanıcıda kısa kalibrasyon gerekiyor". Slaytta az yazı olsun, anlatım konuşmada kalsın.
 
-- **Anahtar kelimeler:** hiç görülmemiş kişi · kişi farkı · hareket başına 15 sn · toplam 75 sn · F1 0,46 → 0,83
+- **Anahtar kelimeler:** hiç görülmemiş kişi · kişi farkı · hareket başına 15 sn · toplam 75 sn · F1 0,49 → 0,74
 - **Grafik:** üç çubuk (kalibrasyonsuz, genel model + kişinin verisi, sadece kişinin verisi). 0,20'ye "rastgele tahmin" çizgisi, çubukların üstüne kişi başı noktalar.
 - **Görsel:** kolda elektrotlar olan bir fotoğraf ya da küçük akış: tak → 75 sn kalibrasyon → kullan.
 
-| SVM, yalnızca EMG, makro F1 | s07 | s08 | s09 | s10 | 4 kişi ort. |
-|---|---|---|---|---|---|
-| Kalibrasyonsuz (kişi eğitimde yok) | 0,56 | 0,47 | 0,43 | 0,36 | 0,46 |
-| Genel model + kişinin verisi | 0,89 | 0,93 | 0,57 | 0,74 | 0,78 |
-| Sadece kişinin verisi | 0,96 | 0,96 | 0,61 | 0,77 | 0,83 |
-
-Eski 5 kişide (s02-s06) aynı sırayla 0,39 / 0,59 / 0,63.
+| SVM, yalnızca EMG, makro F1 | s07 | s08 | s09 | s10 | s11 | s12 | Yeni 6 ort. | Eski 5 ort. (s02-s06) | 11 kişi ort. |
+|---|---|---|---|---|---|---|---|---|---|
+| Kalibrasyonsuz (kişi eğitimde yok) | 0,58 | 0,71 | 0,42 | 0,47 | 0,62 | 0,64 | 0,57 | 0,39 | **0,49** |
+| Genel model + kişinin verisi | 0,89 | 0,93 | 0,55 | 0,75 | 0,85 | 0,77 | 0,79 | 0,60 | **0,70** |
+| Sadece kişinin verisi | 0,96 | 0,96 | 0,61 | 0,77 | 0,91 | 0,78 | 0,83 | 0,63 | **0,74** |
 
 **Konuşma notu**
 
-> Modelimizi önce hiç görmediği kişilerde denedik. F1 puanı ortalama 0,46 çıktı. Rastgele tahminin iki katından fazla ama günlük kullanım için yeterli değil. Çünkü herkesin kas yapısı ve hareketi yapışı farklı. Sonra kişiden hareket başına 15 saniye, toplam 75 saniye örnek aldık. Puan 0,78'e, sadece kişinin kendi verisiyle eğitince 0,83'e çıktı. Yani protezi takan kişi 75 saniyelik bir kalibrasyon kaydı verirse sistem onu çok daha iyi tanıyor.
+> Modelimizi önce hiç görmediği kişilerde denedik. F1 puanı 11 kişide ortalama 0,49 çıktı. Rastgele tahminin iki katından fazla ama günlük kullanım için yeterli değil. Çünkü herkesin kas yapısı ve hareketi yapışı farklı. Sonra kişiden hareket başına 15 saniye, toplam 75 saniye örnek aldık. Puan 0,70'e, sadece kişinin kendi verisiyle eğitince 0,74'e çıktı. Yani protezi takan kişi 75 saniyelik bir kalibrasyon kaydı verirse sistem onu çok daha iyi tanıyor.
 
 **Sorulabilecekler**
 
 - **Aynı veriyle mi test ettiniz?** Hayır. Kişinin kayıtlarının yarısıyla eğittik, görmediği diğer yarısıyla test ettik.
 - **Başka gün de çalışır mı?** Bu sonuçlar aynı oturumdan. Pedler yeniden takılınca düşmesini bekliyoruz, bu bir sınırlamamız.
 - **2. sunumda "1-rep few-shot calibration" demiştiniz, şimdi neden 15 saniye?** (2. sunum, slayt 7) Planımız hareket başına tek tekrardı. Denemede her kol açısından (0°, 45°, 90°) birer tane olmak üzere hareket başına üç kayıt kullandık: 3 × 5 sn = 15 sn. Böylece kalibrasyon üç açıyı da görüyor.
-- **Neden herkeste aynı değil?** Kişiye göre 0,61 ile 0,96 arasında değişiyor. Sinyal gürültüsü ve kasılma gücü etkili olabilir, bunu kesin ayıramadık.
+- **Neden herkeste aynı değil?** Sadece kişinin verisiyle sonuç 0,43 ile 0,96 arasında değişiyor. Sinyal gürültüsü ve kasılma gücü etkili olabilir, bunu kesin ayıramadık. Kasılma gücü için bir ipucu var: kalibrasyonsuz modelde hareketlerin doğru tanınma oranı rahat turda s11'de %38, s12'de %33; güçlü turda %70 ve %79. s12'nin rahat hareketlerinin %53'ü dinlenme sanıldı. s10'da iki tur arasında fark yok (%41 ve %42).
 
-**Kanıtın sınırı** — Az kişi, tek oturum. "15 saniyede öğreniyor" demeyin, süre hareket başınadır. s07-s09'un kalibrasyon satırları s10 eklenmeden önce hesaplandı. Hesap: `tinyml/compare_calibration.py`.
+**Kanıtın sınırı** — Az kişi, tek oturum. "15 saniyede öğreniyor" demeyin, süre hareket başınadır. Üç satır da aynı 11 kişiyle ve aynı test kayıtlarıyla hesaplandı. Hesap: `tinyml/compare_calibration.py`.
 
 ## References
 

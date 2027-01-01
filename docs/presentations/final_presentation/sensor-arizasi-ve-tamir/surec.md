@@ -20,7 +20,7 @@ Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızal
 | 31 Aralık öğle | Tamirliler kısa kablolarla karta bağlandı | 50 Hz düştü, dinlenme gürültüsü sınırın biraz üstünde |
 | 31 Aralık 15:20 civarı | Tamirliler doğrudan karta lehimlendi | Dört kanal da sınırların içinde |
 | 31 Aralık akşam | Dört kanal aynı anda denendi, s07 ve s08 kaydedildi | Her hareket beklenen kanalda görüldü; 30 + 30 kayıt |
-| 1 Ocak | s09 ve s10 kaydedildi | 30 + 30 kayıt; s09'da kanal 3 gürültülü |
+| 1 Ocak | s09, s10, s11 ve s12 kaydedildi | Kişi başı 30 kayıt; s09'da kanal 3 gürültülü |
 
 ## 1. Arıza
 
@@ -103,15 +103,18 @@ Bağlantı şekli değiştikçe (mV, RMS, üç tekrarın ortalaması):
 
 ### 4.4 Gerçek kayıtlarda (31 Aralık - 1 Ocak)
 
-Dört kişi, kişi başı 30 kayıt (3 açı × 5 hareket × 2 efor). Hepsi 1000 Hz, geçerli kayıtlarda kayıp paket ve doyma yok. Kanal 2 ve 3 tamirli sensörler.
+Altı kişi (s07-s12), kişi başı 30 kayıt (3 açı × 5 hareket × 2 efor). Hepsi 1000 Hz, geçerli kayıtlarda kayıp paket ve doyma yok. Kanal 2 ve 3 tamirli sensörler.
 
 - **s09:** Kanal 3'te 50 Hz 21-37 mV, sınırın (15 mV) üstünde. Filtreden sonra dinlenmede 6-10 mV kaldı, bu haliyle kaydedildi.
 - **s10:** Aynı kanal yeni pedlerle çoğu kayıtta 15 mV'nin altında. Bu yüzden s09'daki gürültünün sensörden değil, ped veya bağlantıdan gelmiş olması daha olası; kesin gösterilmedi.
-- Kişi bazında ayrıntı: `data/s07`-`data/s10` içindeki `NOTLAR.md` dosyaları.
+- **s11 ve s12:** Kanal 3'te 50 Hz en çok 11 ve 17 mV. s12'de sınırın biraz üstüne çıktı, filtreden sonra dinlenmede 4-5 mV kaldı.
+- Kişi bazında ayrıntı: `data/s07`-`data/s12` içindeki `NOTLAR.md` dosyaları.
 
 ## 5. Filtre nasıl uygulanıyor?
 
 Kayıtlar her zaman **ham** saklanıyor. 20 Hz altını ve 50 Hz ile katlarını temizleyen filtre sonradan bilgisayarda çalışıyor ve **bütün verilere aynı şekilde** uygulanıyor: eski kayıtlar, tamirli sensörler ve gelecek yeni sensörler. Tamirlilere özel bir filtre yok.
+
+500 Hz'deki dar gürültü tepesi için ek bir filtre de denendi. 11 kişinin ortalama F1'i çok az değişti (SVM 0,489 → 0,499), filtre seçilirken verisi kullanılmamış s11'de 0,62 → 0,64, s12'de 0,63 → 0,62 oldu. Belirgin fayda görülmediği için proje koduna eklenmedi (ön sonuç).
 
 ## 6. Tamirli sensörler modeli etkiler mi? (simülasyon)
 
@@ -125,7 +128,7 @@ Eski beş deneğin (s02-s06) kanal 2 ve 3 verisine, tamirlilerin **kısa kablo a
 
 Belirgin bir düşüş görülmedi. İlk satırdaki artış iyileşme değil, rastgele dalgalanma sayılmalı. Bu yalnızca beş kişilik bir simülasyon.
 
-**Yeni kayıtlarla (ön sonuç):** Tamirli sensörlerle kaydedilen s07-s10'da kalibrasyonsuz F1 0,36-0,56, yalnızca kişinin kendi verisiyle 0,61-0,96 çıktı. Kişiler farklı olduğu için bu, tamirli ile sağlam sensörün doğrudan kıyası değildir. Ayrıntı: [`../notlar.md`](../notlar.md).
+**Yeni kayıtlarla (ön sonuç):** Tamirli sensörlerle kaydedilen s07-s12'de kalibrasyonsuz F1 0,42-0,71, yalnızca kişinin kendi verisiyle 0,61-0,96 çıktı. Kişiler farklı olduğu için bu, tamirli ile sağlam sensörün doğrudan kıyası değildir. Ayrıntı: [`../notlar.md`](../notlar.md).
 
 ## 7. Sınırlar ve açık noktalar
 
