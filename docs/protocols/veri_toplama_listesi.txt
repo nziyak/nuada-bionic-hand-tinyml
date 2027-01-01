@@ -37,8 +37,19 @@ B) CİHAZI HAZIRLAMA
          LED sarı  = MPU bulunamadı, SDA/SCL kablolarına bakın
 
 
+[ ] 5. DENEK GELMEDEN hazır olsun (kişi beklemesin, gelince doğrudan kas bulmaya geçin):
+         - Pedler kablolara takılı, kanal sırasıyla dizili, kablolar dolaşmamış.
+         - MPU için 2 parça bant kesilmiş. Maket bıçağıyla, bandın arkasındaki
+           beyaz kağıt tarafından hafifçe bastırarak kesin.
+         - Cihaz masada deneğin SAĞ tarafında. Herkeste aynı tarafta kalsın.
+
+
 C) ELEKTROTLAR (toplam 9 ped)
 -----------------------------
+[ ] Pedleri CH1'den CH4'e sırayla takın, kablolar birbirine girmesin.
+[ ] Her kası önce hareketi yaptırıp elle bulun, sonra pedi yapıştırın.
+    Tarif ya da fotoğrafla uyuşmazsa hareketle bulduğunuz yer geçerlidir.
+    Pedler takılınca kolun iç ve dış yüzünün fotoğrafını çekin (yüz görünmesin).
 [ ] Kolu alkollü mendille silin, kurumasını bekleyin.
 [ ] Ped kuruysa ortasına mercimek kadar jel sürün. Jel yandaki pede taşmasın.
 
@@ -60,11 +71,13 @@ CH2 - Başparmak bükücü (FPL) - pinch
 
 CH3 - Parmak açıcı (ED) - el açma
    Yer : Dış yüzün ortası, dirseğin 7-8 cm aşağısı.
-   Bul : Parmakları gergin açın, sertleşen yer.
+   Bul : Eli çevirip bileği geriye büktürün, sonra parmakları gergin açtırın.
+         İkisinde de sertleşen yer.
 
 CH4 - Bilek bükücü (FCU) - serçe parmak tarafı
    Yer : İç yüzün serçe parmak kenarı, dirseğin 7-8 cm aşağısı.
    Bul : Bileği serçe parmağa doğru bükün, kenarda sertleşen yer.
+         Yardımcı: parmaklar kapalıyken serçe parmağı oynatın.
    Not : CH4'te herkeste FCU kullanın, EI kullanmayın.
 
 REFERANS - 1 ped
@@ -73,6 +86,11 @@ REFERANS - 1 ped
    Diğer 3 kırmızı ucu ayrı ayrı bantlayın, boşta kalsın.
 
 [ ] MPU'yu ön kola sabitleyin. Herkeste aynı yerde ve aynı yönde olsun.
+       Yer    : Avuç yukarıdayken iç yüzün ortası, CH1 ile CH2 arası.
+                Kablosu cihaza, yani sağa baksın.
+       1. bant: MPU'yu ortalayıp yapıştırın.
+       2. bant: MPU bandın başına gelsin, bant kablonun başını da tutsun.
+                Kol oynarken en çok kablo tarafı gevşiyor.
 [ ] Kabloları kola bantlayın, sallanmasın.
 
 
@@ -96,20 +114,25 @@ D) SİNYAL KONTROLÜ
     Düşük hız uyarısı varsa kayda başlamayın.
 
 
-E) KAYIT AKIŞI (kişi başı 60 kayıt)
+E) KAYIT AKIŞI (kişi başı 30 kayıt)
 -----------------------------------
-[ ] Her yeni kişiye sıradaki kodu verin: s06, s07, s08...
-    (s01 pilot kayıttır, tekrar kullanılmaz.)
+[ ] Her yeni kişiye sıradaki kodu verin: s07, s08, s09...
+    (s01 pilot kayıttır, s02-s06 dolu. Bu kodlar yeni kişiye verilmez.)
 [ ] Rehberli kaydı başlatın:
-         python scripts/record_live_emg.py --guided -s s06 --trials-per-angle 4
+         python scripts/record_live_emg.py --guided -s s07 --trials-per-angle 2
 
-[ ] Script her açıda (0 -> 45 -> 90) 4 tur aldırır: 2 rahat, 2 güçlü.
+[ ] Script her açıda (0 -> 45 -> 90) 2 tur aldırır: 1 rahat, 1 güçlü.
     Efor sırası kişiye göre değişir, ekranda yazana uyun:
        1. Kolu ekrandaki açıya getirin (0 düz / 45 yarı eğik / 90 dik) -> ENTER.
        2. Ekrandaki hareketi yaptırın, kasılma sabitlenince -> ENTER.
             - RAHAT EFOR: hareketi tam yapın, belirgin sıkın ama zorlanmayın.
+              Deneğe "rahat" DEMEYİN, çok az sıkıyorlar. Şöyle deyin:
+              "Normal gücünle, canını acıtmayacak şekilde ama güç vererek yap."
             - GÜÇLÜ EFOR: aynı hareketi sıkı tutun.
+              Şöyle deyin: "Zorlayabildiğin kadar, tüm gücünle yap." Ağrı olursa bırakın.
             - REST: kol destekli, el tamamen gevşek.
+              Hemen başlatmayın: parmaklarını oynatsın, sonra gevşetip
+              10 saniye beklesin, ondan sonra ENTER.
        3. 5 saniye hiç bozmadan tutturun (script otomatik bitirir).
        4. Eli gevşetip 2-3 saniye dinlenin, sonraki harekete geçin.
 
@@ -123,15 +146,15 @@ E) KAYIT AKIŞI (kişi başı 60 kayıt)
 
 [ ] Yarıda kalırsa aynı komutu tekrar çalıştırın, kaldığı yerden devam eder.
 [ ] Bitince pedleri sökmeden kayıtları kontrol edin. Kötü olan turu yeni oturuma alın:
-         python scripts/record_live_emg.py --guided -s s06 --session 02 --trials-per-angle 4 --only 45 1
+         python scripts/record_live_emg.py --guided -s s07 --session 02 --trials-per-angle 2 --only 45 1
     (45 = açı, 1 = tur)
 
 
 F) BİTİNCE
 ----------
-[ ] data/s06 klasöründe toplam 60 CSV olduğunu kontrol edin:
-         Windows:  (Get-ChildItem data\s06 -Recurse -Filter *.csv).Count
-         Linux:    find data/s06 -name '*.csv' | wc -l
+[ ] data/s07 klasöründe toplam 30 CSV olduğunu kontrol edin:
+         Windows:  (Get-ChildItem data\s07 -Recurse -Filter *.csv).Count
+         Linux:    find data/s07 -name '*.csv' | wc -l
 [ ] data klasörünü yedekleyin.
 [ ] Pedleri sökün, kolu temizleyin.
 [ ] Yeni kişi yoksa İKİ PİLİ DE ÇIKARIN.
