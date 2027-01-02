@@ -4,7 +4,7 @@ Final sunumu için kaynak notu. Görseller `gorseller/` klasöründe, sırayla n
 
 ## Kısa özet
 
-Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızalandı. İkisinde de C1 kapasitörü yanmıştı. Kapasitörler değiştirildi, iki pili birlikte kesen bir anahtar eklendi, sensörler aşama aşama test edilip karta lehimlendi. 31 Aralık'taki son ölçümde tamirli sensörler sağlamlara yakın sonuç verdi. Aynı akşam dört kanal birlikte denendi ve kayda başlandı. 2 Ocak itibarıyla tamirli sensörlerle 9 kişiden 270 kayıt alındı (s07-s15).
+Pil başlığının ters değmesi sonrası dört EMG sensöründen ikisi arızalandı. İkisinde de C1 kapasitörü yanmıştı. Kapasitörler değiştirildi, iki pili birlikte kesen bir anahtar eklendi, sensörler aşama aşama test edilip karta lehimlendi. 31 Aralık'taki son ölçümde tamirli sensörler sağlamlara yakın sonuç verdi. Aynı akşam dört kanal birlikte denendi ve kayda başlandı. 2 Ocak itibarıyla tamirli sensörlerle 9 kişiden 270 kayıt alındı (s07-s15). Aynı gün s07'den farklı gün karşılaştırması için 30 kayıt daha alındı (ikinci oturum).
 
 ## Zaman çizelgesi
 

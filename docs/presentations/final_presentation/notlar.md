@@ -45,7 +45,7 @@ Kalibrasyon 14 kişinin hepsinde puanı artırdı. En büyük kazanç s14'te (0,
 **Sorulabilecekler**
 
 - **Aynı veriyle mi test ettiniz?** Hayır. Kişinin kayıtlarının yarısıyla eğittik, görmediği diğer yarısıyla test ettik.
-- **Başka gün de çalışır mı?** Yukarıdaki sonuçlar aynı oturumdan. Tek kişilik ön denemede, güçlü hareketlerde puan başka günde az düştü ve genel modelin çok üstünde kaldı, aşağıdaki "Kalibrasyon başka gün de işe yarıyor mu?" bölümüne bakın.
+- **Başka gün de çalışır mı?** Yukarıdaki sonuçlar aynı oturumdan. Bir kişide iki farklı günle denedik: puan yaklaşık 0,04 düştü ve genel modelin çok üstünde kaldı, aşağıdaki "Kalibrasyon başka gün de işe yarıyor mu?" bölümüne bakın.
 - **2. sunumda "1-rep few-shot calibration" demiştiniz, şimdi neden 15 saniye?** (2. sunum, slayt 7) Planımız hareket başına tek tekrardı. Denemede her kol açısından (0°, 45°, 90°) birer tane olmak üzere hareket başına üç kayıt kullandık: 3 × 5 sn = 15 sn. Böylece kalibrasyon üç açıyı da görüyor.
 - **Neden herkeste aynı değil?** Sadece kişinin verisiyle sonuç 0,42 ile 0,96 arasında değişiyor. Sinyal gürültüsü ve kasılma gücü etkili olabilir, bunu kesin ayıramadık. Kasılma gücü için bir ipucu var: kalibrasyonsuz modelde hareketlerin doğru tanınma oranı rahat turda s11'de %33, s12'de %26, s15'te %54; güçlü turda %68, %81 ve %68. s12'nin rahat hareketlerinin %55'i dinlenme sanıldı. Herkeste böyle değil: s13 (%51 ve %52) ile s14'te (%36 ve %34) iki tur arasında fark yok.
 - **Sonucu en çok ne etkiliyor?** Güçlü hareketteki sinyal dinlenmedekinden ne kadar yüksekse sonuç genelde o kadar iyi: bu oran ile F1 arasındaki sıra korelasyonu (Spearman) genel modelde 0,83, kişisel modelde 0,59 (14 kişi). Oran kişiden kişiye 3 kat ile 24 kat arasında değişiyor. Bu bir ilişki, sebep olduğunu kanıtlamıyor.
@@ -77,23 +77,26 @@ Kalibrasyon 14 kişinin hepsinde puanı artırdı. En büyük kazanç s14'te (0,
 
 ## Kalibrasyon başka gün de işe yarıyor mu?
 
-> **Kenar notu: ön deneme, tek kişi.** Asıl karşılaştırma yeni kayıtlarla (Ziya ve Evrim, farklı gün) yapılacak. O zamana kadar slayta kesin sonuç olarak koymayın.
+**Slayt önerisi** — Başlık: **"Does calibration still work on another day?"** Sütunlar: Same day / Another day.
 
-**Slayt önerisi** — Başlık: **"Does calibration still work on another day?"** Sütunlar: Same session / Another day.
+Aynı kişi (s07) 31 Aralık ve 2 Ocak'ta ikişer eforla 30'ar kayıt verdi. İkinci gün pedler yeniden takıldı. Kalibrasyon bir günden alındı, test iki durumda da aynı kayıtlarla yapıldı:
 
-Aynı kişinin 21 ve 31 Aralık kayıtları (s01 ve s07). 21 Aralık'ta katılımcının beyanına göre yalnızca güçlü hareketler kaydedildi, bu yüzden 31 Aralık'tan da **yalnızca güçlü kayıtlar** test edildi. Her sütundaki puanlar o günün aynı test kayıtlarında ölçüldü:
+| SVM, yalnızca EMG, makro F1 | Test: 2 Ocak | Test: 31 Aralık | Ortalama |
+|---|---|---|---|
+| Genel model (kalibrasyonsuz) | 0,69 | 0,62 | **0,65** |
+| Genel + kalibrasyon, **aynı günden** | 0,95 | 0,91 | **0,93** |
+| Genel + kalibrasyon, **diğer günden** | 0,91 | 0,87 | **0,89** |
+| Kişisel, kalibrasyon **aynı günden** | 0,97 | 0,96 | **0,96** |
+| Kişisel, kalibrasyon **diğer günden** | 0,94 | 0,92 | **0,93** |
 
-| SVM, yalnızca EMG, makro F1 | Test: 31 Aralık | Test: 21 Aralık |
-|---|---|---|
-| Genel model (kalibrasyonsuz) | 0,62 | 0,66 |
-| Kişisel, kalibrasyon **aynı oturumdan** | 0,96 | 0,98 |
-| Kişisel, kalibrasyon **diğer günden** | 0,93 | 0,94 |
-| Genel + kalibrasyon, **aynı oturumdan** | 0,91 | 0,96 |
-| Genel + kalibrasyon, **diğer günden** | 0,92 | 0,94 |
+- Kalibrasyon başka günden gelince puan yaklaşık 0,04 düşüyor ve genel modelin çok üstünde kalıyor.
+- **Kanıtın sınırı:** tek kişi, iki gün. Bu kişi 14 kişi içinde en yüksek puanlılardan, başkalarında düşüş daha büyük olabilir. Evrim'in kaydı da alınırsa tabloya eklenecek.
 
-- Güçlü hareketlerde kalibrasyon başka günden gelince puan az düşüyor ve genel modelin çok üstünde kalıyor.
-- 31 Aralık'ın hafif kayıtları da teste girince kişisel modelin diğer gün puanı 0,93'ten 0,81'e iniyor. Yalnızca güçlü hareketle kalibre edilen model hafif hareketleri daha zor tanıyor. Bu yüzden kalibrasyonda iki efor da olmalı.
-- **Kanıtın sınırı:** tek kişi, s01 pilot kayıt. Arada iki sensör tamir edildi ve IMU yönü değişti (IMU burada kullanılmadı).
+**Konuşma notu**
+
+> Kalibrasyonu her gün yenilemek gerekir mi diye baktık. Aynı kişiden iki farklı günde, pedleri yeniden takarak kayıt aldık. Bir günün 75 saniyelik kaydıyla eğitip diğer gün test edince F1 0,96'dan 0,93'e indi. Yani bu kişide eski kalibrasyon iki gün sonra da işe yaradı. Tek kişilik bir sonuç, genellemek için daha çok kişi gerekir.
+
+**Ek bilgi: efor.** 21 Aralık pilotunda (s01, aynı kişi) yalnızca güçlü hareketler vardı. O kayıtlarla eğitilen kişisel model 31 Aralık'ın güçlü kayıtlarında 0,93 aldı, hafif kayıtlar da teste girince 0,81'e indi. Bu yüzden kalibrasyonda iki efor da olmalı.
 
 ## Jüri sorusu — Overfitting'i nasıl test ediyorsunuz?
 
