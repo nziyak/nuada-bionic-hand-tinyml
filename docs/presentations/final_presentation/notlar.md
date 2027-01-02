@@ -107,6 +107,24 @@ Aynı kişinin 21 ve 31 Aralık kayıtları (s01 ve s07). 21 Aralık'ta katılı
 - Fark var, yani iki model de eğitim verisine belirgin biçimde daha iyi uyuyor. Farkın hepsi overfitting olmayabilir: genel modelde kişiler, kişisel modelde eğitim ve test kayıtlarının eforları farklı.
 - Bu yüzden eğitim puanını başarı olarak sunmuyoruz, verdiğimiz bütün puanlar test puanı.
 
+## Model ESP32 için küçültülünce ne oluyor? (INT8)
+
+> **Ön sonuç (2 Ocak 2027, s02-s15).** Düşüşü azaltma denemesi ayrıca yapılacak.
+
+**Veri:** Eğitimde 14 kişiden 460 kayıt kullanıldı. Etiketsiz 13 sinyal kontrol kaydı otomatik atlandı (bunlar repoda yok). s01 pilot olduğu için dahil değil.
+
+| SVM, hiç görülmemiş kişide makro F1 (14 kişinin ortalaması) | Normal (FP32) | Küçültülmüş (INT8) | Kayıp |
+|---|---|---|---|
+| Standart öznitelikler (MAV, RMS, VAR, MFD + IMU) | 0,48 | 0,38 | 0,11 |
+| Log öznitelikler (log RMS, log MFD, ZC, SSC + IMU) | 0,49 | 0,46 | 0,04 |
+
+- **Neden düşüyor?** Sayılar 8 bite yuvarlanınca hareketleri ayıran küçük farklar kayboluyor. Yalnızca yuvarlama F1'i 0,37'ye indiriyor; yalnızca uç değerleri kırpmak (0,49) veya yalnızca katsayıları INT16 yapmak (0,48) düşürmüyor.
+- **Log özniteliklerin avantajı:** Normal modelde iki set neredeyse aynı. Fark INT8'de çıkıyor: log setinde kayıp yaklaşık üçte bire iniyor.
+- **Sunarken:** ESP32'de çalışacak model için INT8 puanını verin, FP32 puanını onun yerine kullanmayın.
+- **Yukarıdaki 0,51 ile neden aynı değil?** O hesap IMU kullanmıyor, SVM ayarı farklı (C=1, burada C=10) ve yalnızca birer oturum alıyor. İki tabloyu doğrudan kıyaslamayın.
+
+Hesap: `tinyml/train_classical.py --dataset_dir ../data --split_strategy loso_all --notch --models svm`, log satırı için ek olarak `--feature_set log`. Kayıplar yuvarlanmamış sayılardan hesaplandı.
+
 ## References
 
 [1] E. Scheme and K. Englehart, “Training Strategies for Mitigating the Effect of Proportional Control on Classification in Pattern Recognition Based Myoelectric Control,” *Journal of Prosthetics and Orthotics*, vol. 25, no. 2, pp. 76–83, 2013. [DOI](https://doi.org/10.1097/JPO.0b013e318289950b) · [PubMed](https://pubmed.ncbi.nlm.nih.gov/23894224/) · [Tam metin](https://pmc.ncbi.nlm.nih.gov/articles/PMC3719876/)
