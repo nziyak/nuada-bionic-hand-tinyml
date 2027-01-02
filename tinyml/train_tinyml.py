@@ -126,6 +126,7 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
     """
     data/ klasöründeki CSV veya TXT (UCI formatı) kayıtlarını okur ve pencerelere ayırır.
     notch=True: 1000 Hz NUADA kayıtlarına pencerelemeden önce 50 Hz filtresi uygular.
+    Etiketsiz veya geçersiz etiketli dosyalar [ATLANDI] uyarısıyla geçilir; sayıları sonda yazılır.
     """
     if not HAS_NUMPY:
         raise RuntimeError("NumPy kütüphanesi gereklidir.")
@@ -139,6 +140,13 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
     from pathlib import Path
     root = Path(dataset_dir).resolve()
     files = []
+    skipped = 0
+
+    def skip(path, reason):
+        nonlocal skipped
+        skipped += 1
+        print(f"[ATLANDI] {reason}: {path}")
+
     for f in all_files:
         if "temp_repo" in f or "readme" in f.lower():
             continue
@@ -150,6 +158,9 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
             or parts[0].startswith("pilot_")
         ):
             continue
+        if "unlabeled" in os.path.basename(f).lower():
+            skip(f, "etiketsiz kayıt")
+            continue
         files.append(f)
     files = files[:max_files]
     if not files:
@@ -160,12 +171,25 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
     all_imu_windows = []
     all_labels = []
     all_subjects = []
+    loaded = 0
+
+    def count_loaded(path, n_before):
+        nonlocal loaded
+        if len(all_emg_windows) > n_before:
+            loaded += 1
+        else:
+            skip(path, "pencere çıkmadı (kayıt çok kısa veya geçerli etiket yok)")
 
     for fpath in files:
+        n_before = len(all_emg_windows)
         try:
             # Hem virgülle hem tab/boşlukla ayrılmış dosyaları otomatik tanı
             df = pd.read_csv(fpath, sep=r'[\s,]+', engine='python')
         except Exception as e:
+            skip(fpath, f"dosya okunamadı ({type(e).__name__})")
+            continue
+        if df.empty:
+            skip(fpath, "dosyada veri satırı yok")
             continue
 
         # NUADA: session and gesture folders are not participant IDs.
@@ -193,6 +217,7 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
         label_cols = [c for c in df.columns if any(k in c.lower() for k in ["label", "class", "target"])]
 
         if not emg_cols or not label_cols:
+            skip(fpath, "EMG veya etiket sütunu yok")
             continue
 
         raw_emg = df[emg_cols].values
@@ -209,8 +234,12 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
             # esp32s3_hil_benchmark'ın cihazda hesapladığı feature'larla uyuşmaz.
             labels = {"rest": 0, "fist": 1, "open_hand": 2, "pinch": 3, "point": 4}
             gesture = raw_labels[0]
-            if gesture not in labels or not np.all(raw_labels == gesture):
-                raise ValueError(f"Invalid gesture: {fpath}")
+            if gesture not in labels:
+                skip(fpath, f"geçersiz gesture_label '{gesture}'")
+                continue
+            if not np.all(raw_labels == gesture):
+                skip(fpath, "dosyada birden fazla gesture_label var")
+                continue
             if notch:
                 raw_emg = remove_mains(raw_emg)
             for i in range(0, len(df) - 199, 50):
@@ -218,6 +247,7 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
                 all_imu_windows.append(raw_imu[i:i+200])
                 all_labels.append(labels[gesture])
                 all_subjects.append(subject_id)
+            count_loaded(fpath, n_before)
             continue
 
         # UCI sEMG Benchmark tespiti ve doğru sınıf eşlemesi:
@@ -249,6 +279,9 @@ def load_csv_dataset(dataset_dir: str, max_files: int = 1000, notch: bool = Fals
                     all_imu_windows.append(raw_imu[i:i + 20])
                     all_labels.append(lbl)
                     all_subjects.append(subject_id)
+        count_loaded(fpath, n_before)
+
+    print(f"[DATA] Özet: {loaded} dosya yüklendi, {skipped} dosya atlandı.")
 
     if not all_emg_windows:
         raise ValueError(f"'{dataset_dir}' içindeki dosyalardan geçerli veri penceresi çıkarılamadı!")

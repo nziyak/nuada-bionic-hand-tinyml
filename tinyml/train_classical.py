@@ -786,7 +786,22 @@ def run(args):
     os.makedirs(args.output_dir, exist_ok=True)
     with open(os.path.join(args.output_dir, "results.json"), "w", encoding="utf-8") as fp:
         json.dump({"feature_set": args.feature_set, "split": args.split_strategy,
-                   "n_windows": int(len(y)), "results": summary}, fp, indent=2, ensure_ascii=False)
+                   "n_windows": int(len(y)),
+                   "settings": {
+                       "dataset": "mock" if args.mock or not args.dataset_dir else args.dataset_dir,
+                       "subjects": sorted(set(subjects.tolist())),
+                       "split_strategy": args.split_strategy,
+                       "notch": args.notch,
+                       "feature_set": args.feature_set,
+                       "no_imu": args.no_imu,
+                       "svm_c": args.svm_c,
+                       "tune": args.tune,  # True ise svm_c yerine GridSearch'ün seçtiği C kullanılır
+                       "quantize": args.quantize,
+                       "quant_clip": args.quant_clip if args.quantize else None,
+                       "class_weight": {m: getattr(pipe.named_steps["clf"], "class_weight", None)
+                                        for m, (pipe, _) in models.items()},
+                   },
+                   "results": summary}, fp, indent=2, ensure_ascii=False)
     print(f"\n[OK] Sonuçlar: {os.path.join(args.output_dir, 'results.json')}")
 
     if args.export_c:
